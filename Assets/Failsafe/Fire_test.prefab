@@ -74,7 +74,7 @@ MonoBehaviour:
   tickInterval: 0.3
   maxTargetsPerTick: 64
   initialRadius: 1
-  maxRadius: 7
+  maxRadius: 4.5
   radiusGrowPerSec: 1
   intensity: 1
   intensityGrowPerSec: 0.25
@@ -89,11 +89,11 @@ MonoBehaviour:
   weakContactDps: 5
   mediumContactDps: 10
   strongContactDps: 15
-  dotBaseDuration: 0.9
-  dotTickInterval: 0.3
   dotDpsPerIntensity: 2.4
   mediumDotIntensity: 4
   strongDotIntensity: 7
+  _contactDamageEffects: {fileID: 0}
+  _burnDotEffects: {fileID: 11400000, guid: 438f62f84078f184f907ccefa8866f42, type: 2}
   enableSpreading: 0
   firePrefab: {fileID: 619633842068393331}
   spreadEvery: 10
@@ -190,6 +190,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 6036416342203293477}
     m_Modifications:
+    - target: {fileID: 914420201286115081, guid: c1347b1eeab142d4fbd2686f762a6249, type: 3}
+      propertyPath: LightsModule.enabled
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 1269116497251491764, guid: c1347b1eeab142d4fbd2686f762a6249, type: 3}
       propertyPath: ShapeModule.angle
       value: 40
