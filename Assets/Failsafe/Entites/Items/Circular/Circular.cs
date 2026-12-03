@@ -12,9 +12,9 @@ public class Circular : IUsable, ITickable
     private CircularData _data;
     private IEffectApplicationService _effects;
     private InputHandler _inputHandler;
+    private bool _parseItemWorked = false;
 
     private float _durationWork = 0;
-
     public Circular(
         CircularData data, 
         IEffectApplicationService effects, 
@@ -26,6 +26,7 @@ public class Circular : IUsable, ITickable
     }
     public void Tick()
     {
+        if (!_parseItemWorked) return;
         if (_durationWork < 0)
             _durationWork = 0;
         if (_durationWork > _data.CircularStages[_data.CircularStages.Count - 1].StageDuration)
@@ -34,12 +35,16 @@ public class Circular : IUsable, ITickable
         if (_inputHandler.AttackTrigger.IsTriggered && _durationWork < _data.CircularStages[_data.CircularStages.Count - 1].StageDuration)
         {
             _durationWork += Time.deltaTime * _data.TimeChargeModifier;
+
+            SoundUtils3D.Play(_item.gameObject, _item.ItemData.EmptyUseSFX);
         }
         else if (!_inputHandler.AttackTrigger.IsTriggered && _durationWork > 0)
         {
             _durationWork -= Time.deltaTime / _data.TimeDischargeModifier;
+
+            SoundUtils3D.Stop(_item.gameObject);
+            SoundUtils3D.Stop(_item.gameObject.transform.GetChild(0).gameObject);
         }
-        //Debug.Log("[Circular]  _fireRateTimer " + (int)_durationWork);
     }
     public ItemUseResult Use()
     {
@@ -48,7 +53,13 @@ public class Circular : IUsable, ITickable
     }
     private void TryDamageDealing(RaycastHit hit)
     {
-        if (hit.collider == null) return;
+        if (hit.collider == null) 
+        {
+            SoundUtils3D.Stop(_item.gameObject.transform.GetChild(0).gameObject);
+            return;
+        }
+        SoundUtils3D.Play(_item.gameObject.transform.GetChild(0).gameObject, _item.ItemData.UseSFX);
+
         if (_effects == null)
         {
             Debug.LogError("[Circular] IEffectApplicationService is null.");
@@ -100,11 +111,12 @@ public class Circular : IUsable, ITickable
     }
     public ItemUseResult AltMode()
     {
-        return new ItemUseResult() { ItemStateAfterUse = ItemState.Hold, UsageType = UsageType.HoldToUse };
+        return new ItemUseResult() { ItemStateAfterUse = ItemState.Hold, UsageType = UsageType.ClickToUse };
     }
     public void ParseItem(Item item_object)
     {
         _item = item_object;
+        _parseItemWorked = true;
     }
     public void GetItemUseDelays(out float startDelay, out float useDelay, out float startAltUseDelay, out float altUseDelay)
     {
