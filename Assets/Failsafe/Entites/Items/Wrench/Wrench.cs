@@ -29,12 +29,10 @@ public class Wrench : IUsable
     {
         if (hit.collider == null) 
         {
-            if (!_item.ItemData.EmptyUseSFX.IsNull)
-                SoundUtils3D.Play(_item.gameObject, _item.ItemData.EmptyUseSFX);
+            SoundUtils3D.Play(_item.gameObject, _item.ItemData.EmptyUseSFX);
             return;
         }
-        if (!_item.ItemData.UseSFX.IsNull)
-            SoundUtils3D.Play(_item.gameObject, _item.ItemData.UseSFX);
+        SoundUtils3D.Play(_item.gameObject, _item.ItemData.UseSFX);
 
         if (_effects == null)
         {
