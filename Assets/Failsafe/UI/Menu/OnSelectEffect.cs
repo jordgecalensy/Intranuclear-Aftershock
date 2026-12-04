@@ -1,73 +1,92 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
-public class OnSelectEffect : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+public class OnSelectEffect : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, ISelectHandler, IDeselectHandler
 {
-    string _mainOriginalText;
-    readonly Dictionary<TextMeshProUGUI, Color> _originalTextColors = new();
-    Image _buttonBackground;
-    Color _originalBackgroundColor;
-    [SerializeField] bool _addArrow;
-    [SerializeField] Color _targetColor;
-    [SerializeField] TextMeshProUGUI _mainTextMeshProUGUI;
-    [SerializeField] List<TextMeshProUGUI> _optionalTextsGO;
+    [SerializeField] private bool _addArrow;
+    [SerializeField] private Color _targetColor;
+    [SerializeField] private TextMeshProUGUI _mainTextMeshProUGUI;
+    [SerializeField] private List<TextMeshProUGUI> _optionalTextsGO;
 
+    private readonly Dictionary<TextMeshProUGUI, Color> _originalTextColors = new();
+    private Image _buttonBackground;
+    private Button _button;
+    private Color _originalBackgroundColor;
+    private string _caption;
+    private bool _hovered;
+    private bool _selected;
 
     private void Start()
     {
         _buttonBackground = GetComponent<Image>();
-
-        _mainOriginalText = _mainTextMeshProUGUI.text;
-        if (!_optionalTextsGO.Contains(_mainTextMeshProUGUI))
-        {
-            _optionalTextsGO.Add(_mainTextMeshProUGUI);
-        }
-
-        foreach (TextMeshProUGUI text in _optionalTextsGO)
-        {
-            _originalTextColors[text] = text.color;
-        }
-
+        _button = GetComponent<Button>();
         _originalBackgroundColor = _buttonBackground.color;
+
+        foreach (TextMeshProUGUI label in _optionalTextsGO)
+        {
+            if (label != null)
+                _originalTextColors[label] = label.color;
+        }
+        _originalTextColors[_mainTextMeshProUGUI] = _mainTextMeshProUGUI.color;
+        RefreshCaption();
+    }
+
+    public void RefreshCaption()
+    {
+        _caption = _mainTextMeshProUGUI.text;
+        ApplyEffect();
     }
 
     public void OnPointerEnter(PointerEventData eventData)
     {
-        global::Failsafe.Debugging.GameplayLog.Trace("Pointer Entered");
-
-
-        foreach (TextMeshProUGUI v in _optionalTextsGO)
-        {
-            Color targetColor = _targetColor;
-            targetColor.a = _originalTextColors[v].a;
-            v.color = targetColor;
-
-        }
-        if (_addArrow)
-        {
-            _mainTextMeshProUGUI.text = ">" + _mainOriginalText;
-        }
-
-        _buttonBackground.color = new Color(1, 1, 1, 1);
+        _hovered = true;
+        ApplyEffect();
     }
 
     public void OnPointerExit(PointerEventData eventData)
     {
-        global::Failsafe.Debugging.GameplayLog.Trace("Pointer Exited");
-
-
-        foreach (TextMeshProUGUI v in _optionalTextsGO)
-        {
-            v.color = _originalTextColors[v];
-
-        }
-
-        _mainTextMeshProUGUI.text = _mainOriginalText;
-        _buttonBackground.color = _originalBackgroundColor;
-
+        _hovered = false;
+        ApplyEffect();
     }
 
+    public void OnSelect(BaseEventData eventData)
+    {
+        _selected = true;
+        ApplyEffect();
+    }
+
+    public void OnDeselect(BaseEventData eventData)
+    {
+        _selected = false;
+        ApplyEffect();
+    }
+
+    private void OnDisable()
+    {
+        _hovered = false;
+        _selected = false;
+        ApplyEffect();
+    }
+
+    private void ApplyEffect()
+    {
+        if (_buttonBackground == null)
+            return;
+
+        bool highlight = (_hovered || _selected) && (_button == null || _button.IsInteractable());
+        foreach (var entry in _originalTextColors)
+        {
+            Color target = _targetColor;
+            target.a = entry.Value.a;
+            entry.Key.color = highlight ? target : entry.Value;
+        }
+
+        _mainTextMeshProUGUI.text = highlight && _addArrow ? ">" + _caption : _caption;
+        _buttonBackground.color = highlight ? Color.white : _originalBackgroundColor;
+        if (_button != null && _button.transition == Selectable.Transition.SpriteSwap)
+            _buttonBackground.overrideSprite = highlight ? _button.spriteState.highlightedSprite : null;
+    }
 }

@@ -1,7 +1,10 @@
+using System;
 using Failsafe.UI.MainMenu.Popup;
+using Failsafe.Scripts.SaveSystem;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.UI;
 
 
 
@@ -22,9 +25,69 @@ public class ProfileMenu : MonoBehaviour
     
     //переменная чтобы удалять конкретно подписанный лямбда-метод из подписчиков поп-апа
     private UnityAction lambdaFunc;
+
+    private RunProfileStore _store;
+    private Action _onChanged;
+    private Action _onClosed;
+    private Action<string, string, Action> _confirm;
+    private readonly Dictionary<Profile, string> _profileIds = new();
+
+    public void Configure(
+        RunProfileStore store,
+        Action onChanged,
+        Action onClosed,
+        Action<string, string, Action> confirm)
+    {
+        _store = store;
+        _onChanged = onChanged;
+        _onClosed = onClosed;
+        _confirm = confirm;
+        LoadProfiles();
+    }
+
+    private void LoadProfiles()
+    {
+        foreach (Profile profile in _profiles)
+        {
+            profile.gameObject.SetActive(false);
+            Destroy(profile.gameObject);
+        }
+
+        _profiles.Clear();
+        _profileIds.Clear();
+        _selectedProfile = null;
+        foreach (string id in _store.Ids)
+        {
+            Profile profile = Instantiate(_profilePrefab, _profileScrollContent);
+            _profiles.Add(profile);
+            _profileIds.Add(profile, id);
+
+            if (id == _store.SelectedId)
+                _selectedProfile = profile;
+        }
+
+        RerenderProfiles();
+    }
+
+    public void FocusSelected()
+    {
+        Button button = _selectedProfile != null
+            ? _selectedProfile.GetComponentInChildren<Button>()
+            : _buttonNewProfile.GetComponent<Button>();
+        button?.Select();
+    }
         
     public void OnCreateNewProfile()
     {
+        if (_store != null)
+        {
+            _store.Create();
+            LoadProfiles();
+            _onChanged();
+            FocusSelected();
+            return;
+        }
+
         Profile newProfile = Instantiate(_profilePrefab, _profileScrollContent);
         _profiles.Add(newProfile);
         RerenderProfiles();
@@ -46,6 +109,7 @@ public class ProfileMenu : MonoBehaviour
     public void OnCloseProfilesWindow()
     {
         gameObject.SetActive(false);
+        _onClosed?.Invoke();
     }
 
     public bool IsThisProfileSelected(Profile profileToCheck)
@@ -65,6 +129,24 @@ public class ProfileMenu : MonoBehaviour
 
     public void ConfirmDeleteProfile(Profile profileToDelete)
     {
+        if (_store != null)
+        {
+            string id = _profileIds[profileToDelete];
+            _confirm("DELETE PROFILE", "Delete this profile and its saved run?", () =>
+            {
+                if (!_store.TryDelete(id, out string error))
+                {
+                    _confirm("PROFILE ERROR", error, null);
+                    return;
+                }
+
+                LoadProfiles();
+                _onChanged();
+                FocusSelected();
+            });
+            return;
+        }
+
         _popup.Show();
         //подписываюсь к методу поп-апа через код, а не инспектор, ибо мне нужно передавать профиль, который будет удален
         //а это еще и можно сделать только с помощью лямбда-метода
@@ -82,6 +164,12 @@ public class ProfileMenu : MonoBehaviour
     public void ProfileClickAction(Profile clickedProfile)
     {
         _selectedProfile = clickedProfile;
+        if (_store != null)
+        {
+            _store.Select(_profileIds[clickedProfile]);
+            _onChanged();
+        }
+
         RerenderProfiles();
     }
     

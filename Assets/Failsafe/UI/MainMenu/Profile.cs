@@ -23,7 +23,9 @@ public class Profile : MonoBehaviour
 
     public void SetData(int index)
     {
-        _indexText.text = "0" + index;
+        _indexText.text = index.ToString("00");
+        if (_profileNameText != null)
+            _profileNameText.text = "PROFILE";
     }
     public void OnProfileClicked()
     {

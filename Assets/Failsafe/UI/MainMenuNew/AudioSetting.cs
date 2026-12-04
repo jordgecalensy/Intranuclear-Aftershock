@@ -1,57 +1,66 @@
+using System;
+using Failsafe.Music;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
-using FMOD.Studio;
-using FMODUnity;
 
-public class FMODMasterBusVolume : MonoBehaviour
+public class AudioSetting : MonoBehaviour
 {
     [SerializeField] private Slider volumeSlider;
     [SerializeField] private TextMeshProUGUI volumeText;
 
-    private const string VolumeKey = "FMOD_MasterVolume";
-    private Bus masterBus;
-
     private void Awake()
     {
-        masterBus = RuntimeManager.GetBus("bus:/");
+        Slider musicSlider = Instantiate(volumeSlider, transform);
+        musicSlider.name = "Music Volume Slider";
+        TextMeshProUGUI musicText = Instantiate(volumeText, transform);
+
+        PositionRow(volumeSlider, volumeText, 105f);
+        PositionRow(musicSlider, musicText, 5f);
+        Bind(volumeSlider, volumeText, "Master Volume", GameAudioSettings.MasterVolume,
+            GameAudioSettings.SetMasterVolume);
+        Bind(musicSlider, musicText, "Music Volume", GameAudioSettings.MusicVolume,
+            GameAudioSettings.SetMusicVolume);
+
+        Navigation masterNav = volumeSlider.navigation;
+        masterNav.mode = Navigation.Mode.Explicit;
+        masterNav.selectOnDown = musicSlider;
+        masterNav.selectOnLeft = null;
+        masterNav.selectOnRight = null;
+        volumeSlider.navigation = masterNav;
+
+        Navigation musicNav = masterNav;
+        musicNav.selectOnUp = volumeSlider;
+        musicNav.selectOnDown = null;
+        musicSlider.navigation = musicNav;
     }
 
-    private void Start()
+    private void OnDisable() => PlayerPrefs.Save();
+
+    private static void PositionRow(Slider slider, TMP_Text label, float y)
     {
-        float savedVolume = PlayerPrefs.GetFloat(VolumeKey, 1f);
+        var sliderRect = (RectTransform)slider.transform;
+        sliderRect.anchoredPosition = new Vector2(120f, y);
+        sliderRect.sizeDelta = new Vector2(520f, 30f);
+        label.rectTransform.anchoredPosition = new Vector2(120f, y + 31f);
+        label.rectTransform.sizeDelta = new Vector2(520f, 42f);
+        label.alignment = TextAlignmentOptions.Left;
+        label.raycastTarget = false;
+    }
 
-        ApplyVolume(savedVolume);
-
-        if (volumeSlider != null)
+    private static void Bind(Slider slider, TMP_Text label, string title, float initial, Action<float> setter)
+    {
+        slider.SetValueWithoutNotify(initial);
+        UpdateLabel(label, title, initial);
+        slider.onValueChanged.AddListener(value =>
         {
-            volumeSlider.value = savedVolume;
-            volumeSlider.onValueChanged.AddListener(SetVolume);
-        }
-
-        UpdateVolumeText(savedVolume);
+            UpdateLabel(label, title, value);
+            setter(value);
+        });
     }
 
-    public void SetVolume(float value)
+    private static void UpdateLabel(TMP_Text label, string title, float value)
     {
-        ApplyVolume(value);
-
-        PlayerPrefs.SetFloat(VolumeKey, value);
-        PlayerPrefs.Save();
-    }
-
-    private void ApplyVolume(float value)
-    {
-        masterBus.setVolume(value);
-        UpdateVolumeText(value);
-    }
-
-    private void UpdateVolumeText(float value)
-    {
-        if (volumeText != null)
-        {
-            int percent = Mathf.RoundToInt(value * 100f);
-            volumeText.text = percent + "%";
-        }
+        label.text = $"{title}  {Mathf.RoundToInt(value * 100)}%";
     }
 }
