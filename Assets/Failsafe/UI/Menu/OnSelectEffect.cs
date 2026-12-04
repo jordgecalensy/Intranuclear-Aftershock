@@ -7,6 +7,8 @@ using UnityEngine.UI;
 public class OnSelectEffect : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, ISelectHandler, IDeselectHandler
 {
     [SerializeField] private bool _addArrow;
+    [SerializeField] private bool _selectOnHover;
+    [SerializeField] private Color _highlightBackground = Color.white;
     [SerializeField] private Color _targetColor;
     [SerializeField] private TextMeshProUGUI _mainTextMeshProUGUI;
     [SerializeField] private List<TextMeshProUGUI> _optionalTextsGO;
@@ -18,6 +20,7 @@ public class OnSelectEffect : MonoBehaviour, IPointerEnterHandler, IPointerExitH
     private string _caption;
     private bool _hovered;
     private bool _selected;
+    private bool _highlightPinned;
 
     private void Start()
     {
@@ -40,9 +43,18 @@ public class OnSelectEffect : MonoBehaviour, IPointerEnterHandler, IPointerExitH
         ApplyEffect();
     }
 
+    public void SetHighlightPinned(bool pinned)
+    {
+        _highlightPinned = pinned;
+        ApplyEffect();
+    }
+
     public void OnPointerEnter(PointerEventData eventData)
     {
         _hovered = true;
+        if (_selectOnHover && _button != null && _button.IsInteractable())
+            _button.Select();
+
         ApplyEffect();
     }
 
@@ -76,7 +88,8 @@ public class OnSelectEffect : MonoBehaviour, IPointerEnterHandler, IPointerExitH
         if (_buttonBackground == null)
             return;
 
-        bool highlight = (_hovered || _selected) && (_button == null || _button.IsInteractable());
+        bool hasFocus = _selected || (!_selectOnHover && _hovered);
+        bool highlight = _highlightPinned || (hasFocus && (_button == null || _button.IsInteractable()));
         foreach (var entry in _originalTextColors)
         {
             Color target = _targetColor;
@@ -85,7 +98,7 @@ public class OnSelectEffect : MonoBehaviour, IPointerEnterHandler, IPointerExitH
         }
 
         _mainTextMeshProUGUI.text = highlight && _addArrow ? ">" + _caption : _caption;
-        _buttonBackground.color = highlight ? Color.white : _originalBackgroundColor;
+        _buttonBackground.color = highlight ? _highlightBackground : _originalBackgroundColor;
         if (_button != null && _button.transition == Selectable.Transition.SpriteSwap)
             _buttonBackground.overrideSprite = highlight ? _button.spriteState.highlightedSprite : null;
     }

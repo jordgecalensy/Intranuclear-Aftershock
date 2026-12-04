@@ -22,16 +22,20 @@ public class MainMenu : MonoBehaviour
 
     private enum Screen { Title, Main, Profiles, Settings, Loading, Prologue, Selection }
     private enum PrologueProgress { Unseen, SelectionReached, Completed }
+    private enum ProloguePlayback { Opening, Ending, CreditsOpening, CreditsEnding }
 
     [SerializeField] private Canvas _canvas;
     [SerializeField] private GameObject _mainRoot;
+    [SerializeField] private RectTransform _mainBackground;
     [SerializeField] private GameObject _settingsRoot;
-    [SerializeField] private Button _startButton;
     [SerializeField] private Button _continueButton;
-    [SerializeField] private Button _settingsButton;
-    [SerializeField] private Button _exitButton;
+    [SerializeField] private Button _creditsButton;
     [SerializeField] private Slider _masterSlider;
     [SerializeField] private ProfileMenu _profilePrefab;
+    [SerializeField] private Texture2D _profileActionFrame;
+    [SerializeField] private Texture2D _profilePlayIcon;
+    [SerializeField] private Texture2D _profileCreateIcon;
+    [SerializeField] private Texture2D _profileDeleteIcon;
     [SerializeField] private EngineerSelectionView _engineerSelection;
     [SerializeField] private TMP_FontAsset _font;
     [SerializeField] private Texture2D _backdrop;
@@ -39,16 +43,7 @@ public class MainMenu : MonoBehaviour
     [SerializeField] private Texture2D _titleScanlines;
     [SerializeField] private Texture2D _logo;
     [SerializeField] private Texture2D _scanlines;
-
-    [SerializeField, Min(0.5f)] private float _tipInterval = 5f;
-    [SerializeField, TextArea] private string[] _loadingTips =
-    {
-        "Put frequently used items in quick slots.",
-        "Keep some stamina in reserve before going into a fight.",
-        "Check each operator's perks and equipment before you choose.",
-        "Pay attention to sounds when moving through unfamiliar rooms.",
-        "Look through containers for supplies."
-    };
+    [SerializeField] private LoadingTipPool _loadingTips;
 
     private static bool _titleDismissed;
     private IRunSessionCoordinator _runs;
@@ -56,17 +51,19 @@ public class MainMenu : MonoBehaviour
     private RunProfileStore _profiles;
     private MainMenuScreens _screens;
     private ProfileMenu _profileView;
-    private Button _profilesButton;
-    private TMP_Text _profileButtonText;
+    private ProfileActions _profileActions;
+    private RunSaveFile _selectedProfileSave;
+    private OnSelectEffect _continueHighlight;
     private CanvasGroup _mainButtons;
     private MusicZoneManager _music;
     private VideoPlayer _video;
     private IDisposable _titleInput;
     private Action _confirm;
+    private Action<string> _confirmName;
     private Action _cancel;
     private GameObject _modalPreviousFocus;
     private Screen _current;
-    private bool _playingEnding;
+    private ProloguePlayback _playback;
     private bool _waitingForVideo;
     private bool _preloadStarted;
     private int _titleDismissedFrame = -1;
@@ -74,6 +71,8 @@ public class MainMenu : MonoBehaviour
 
     private PrologueProgress Progress =>
         (PrologueProgress)PlayerPrefs.GetInt(PrologueProgressKey, (int)PrologueProgress.Unseen);
+
+    private bool IsCreditsPlayback => _playback is ProloguePlayback.CreditsOpening or ProloguePlayback.CreditsEnding;
 
     [Inject]
     public void Construct(IRunSessionCoordinator runs, IRunSaveRepository repository, RunProfileStore profiles)
@@ -85,6 +84,8 @@ public class MainMenu : MonoBehaviour
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetTitle() => _titleDismissed = false;
+
+    internal static void SkipTitleOnReturn() => _titleDismissed = true;
 
     private void Start()
     {
@@ -98,7 +99,8 @@ public class MainMenu : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         _screens = new MainMenuScreens(_canvas.transform, _font, _backdrop, _titleBackground, _titleScanlines,
-            _logo, _scanlines, _loadingTips, _tipInterval, LeaveTitle, ConfirmModal, CancelModal);
+            _logo, _scanlines, _loadingTips, LeaveTitle, ConfirmModal, CancelModal);
+        MainMenuScreens.DecorateMainBackground(_mainBackground, _titleScanlines);
         _music = FindFirstObjectByType<MusicZoneManager>();
         GameAudioSettings.ApplyMasterVolume();
         CreateVideoPlayer();
@@ -112,42 +114,29 @@ public class MainMenu : MonoBehaviour
 
     private void ConfigureProfileMenu()
     {
-        _mainButtons = _settingsButton.transform.parent.gameObject.AddComponent<CanvasGroup>();
+        _mainButtons = _continueButton.transform.parent.gameObject.AddComponent<CanvasGroup>();
+        _continueHighlight = _continueButton.GetComponent<OnSelectEffect>();
         _profileView = Instantiate(_profilePrefab, _canvas.transform, false);
-        _profileView.Configure(_profiles, RefreshProfile, ShowMain, ConfirmProfileAction);
+        _profileActions = _screens.CreateProfileActions(_profileView.transform, _scanlines, _profileActionFrame,
+            _profilePlayIcon, _profileCreateIcon, _profileDeleteIcon, PlaySelectedProfile,
+            _profileView.OnCreateNewProfile, _profileView.ConfirmDeleteSelectedProfile);
+        _profileView.Configure(_profiles, RefreshProfile, ShowMain, _profileActions.FocusCreate,
+            PromptForProfileName, ConfirmProfileAction);
         _profileView.gameObject.SetActive(false);
 
-        _profilesButton = Instantiate(_settingsButton, _settingsButton.transform.parent);
-        _profilesButton.name = "ProfilesButton";
-        _profilesButton.onClick = new Button.ButtonClickedEvent();
-        _profilesButton.onClick.AddListener(OpenProfiles);
-        _profileButtonText = _profilesButton.GetComponentInChildren<TMP_Text>();
-        var settingsRect = (RectTransform)_settingsButton.transform;
-        var exitRect = (RectTransform)_exitButton.transform;
-        var profilesRect = (RectTransform)_profilesButton.transform;
-        profilesRect.anchoredPosition = exitRect.anchoredPosition;
-        exitRect.anchoredPosition += exitRect.anchoredPosition - settingsRect.anchoredPosition;
-        _profilesButton.transform.SetSiblingIndex(_exitButton.transform.GetSiblingIndex());
         RefreshProfile();
     }
 
     private void RefreshProfile()
     {
-        int index = 0;
-        foreach (string id in _profiles.Ids)
-        {
-            index++;
-            if (id == _profiles.SelectedId)
-                break;
-        }
-
-        _profileButtonText.text = $"Profile {index:00}";
-        _profilesButton.GetComponent<OnSelectEffect>()?.RefreshCaption();
-        _continueButton.interactable = CanContinue();
+        _selectedProfileSave = ReadSelectedProfileSave();
+        _profileActions.ShowProfile(_profiles.SelectedIndex >= 0, _selectedProfileSave);
     }
 
-    private bool CanContinue() => _repository.Exists &&
-        _repository.TryLoad(out RunSaveFile save, out _, out _) && save.IsActive && save.checkpoint.hasCheckpoint;
+    private RunSaveFile ReadSelectedProfileSave()
+    {
+        return _repository.Exists && _repository.TryLoad(out RunSaveFile save, out _, out _) ? save : null;
+    }
 
     private void ShowTitle()
     {
@@ -190,23 +179,18 @@ public class MainMenu : MonoBehaviour
         _mainRoot.SetActive(true);
         _mainButtons.interactable = true;
         _mainButtons.blocksRaycasts = true;
+        _continueHighlight.SetHighlightPinned(false);
         _music?.SetSuspended(false);
         RefreshProfile();
         if (focus)
             FocusMain();
     }
 
-    private void FocusMain()
-    {
-        if (_continueButton.interactable)
-            _continueButton.Select();
-        else
-            _startButton.Select();
-    }
+    private void FocusMain() => _continueButton.Select();
 
-    private void OpenProfiles()
+    public void OpenProfiles()
     {
-        if (_current != Screen.Main || _screens.ModalVisible)
+        if (_current != Screen.Main || _screens.ModalVisible || _runs.IsBusy)
             return;
 
         _current = Screen.Profiles;
@@ -215,6 +199,19 @@ public class MainMenu : MonoBehaviour
         _profileView.transform.SetAsLastSibling();
         _profileView.gameObject.SetActive(true);
         _profileView.FocusSelected();
+        _continueHighlight.SetHighlightPinned(true);
+    }
+
+    private void PlaySelectedProfile()
+    {
+        if (_current != Screen.Profiles || _screens.ModalVisible || _runs.IsBusy || _profiles.SelectedIndex < 0)
+            return;
+
+        ShowMain(false);
+        if (_selectedProfileSave?.IsActive == true && _selectedProfileSave.checkpoint?.hasCheckpoint == true)
+            EnterGameplayAsync(true).Forget();
+        else
+            PlayGame();
     }
 
     public void OpenSettings()
@@ -239,7 +236,13 @@ public class MainMenu : MonoBehaviour
         if (_current != Screen.Main || _screens.ModalVisible || _runs.IsBusy)
             return;
 
-        if (_continueButton.interactable)
+        if (_profiles.SelectedIndex < 0)
+        {
+            OpenProfiles();
+            return;
+        }
+
+        if (_selectedProfileSave?.IsActive == true)
         {
             ShowModal("NEW RUN", "Replace the active run in this profile?", BeginNewRun);
             return;
@@ -256,7 +259,7 @@ public class MainMenu : MonoBehaviour
             return;
         }
 
-        PreparePrologue(false);
+        PreparePrologue(ProloguePlayback.Opening);
     }
 
     private void ShowEngineerSelection()
@@ -273,13 +276,13 @@ public class MainMenu : MonoBehaviour
         if (Progress == PrologueProgress.Completed)
             EnterGameplayAsync(false).Forget();
         else
-            PreparePrologue(true);
+            PreparePrologue(ProloguePlayback.Ending);
     }
 
-    public void ContinueGame()
+    public void PlayCredits()
     {
-        if (_current == Screen.Main && !_screens.ModalVisible && !_runs.IsBusy && _continueButton.interactable)
-            EnterGameplayAsync(true).Forget();
+        if (_current == Screen.Main && !_screens.ModalVisible && !_runs.IsBusy)
+            PreparePrologue(ProloguePlayback.CreditsOpening);
     }
 
     private async UniTask EnterGameplayAsync(bool resume)
@@ -287,7 +290,7 @@ public class MainMenu : MonoBehaviour
         if (resume || !_runs.IsNewRunSceneReady)
         {
             _screens.Video.SetActive(false);
-            ShowLoading("LOADING FACILITY");
+            ShowLoading();
             await UniTask.NextFrame(destroyCancellationToken);
         }
         else
@@ -334,12 +337,15 @@ public class MainMenu : MonoBehaviour
         _video.errorReceived += OnVideoError;
     }
 
-    private void PreparePrologue(bool ending)
+    private void PreparePrologue(ProloguePlayback playback)
     {
-        _playingEnding = ending;
-        ShowLoading("LOADING PROLOGUE");
+        _playback = playback;
+        _screens.Video.SetActive(false);
+        ShowLoading();
         _music?.SetSuspended(true);
 
+        _waitingForVideo = true;
+        bool ending = playback is ProloguePlayback.Ending or ProloguePlayback.CreditsEnding;
         string fileName = ending ? AfterSelectionFile : BeforeSelectionFile;
         string path = Path.Combine(Application.streamingAssetsPath, "Prologue", fileName);
         if (!File.Exists(path))
@@ -348,7 +354,6 @@ public class MainMenu : MonoBehaviour
             return;
         }
 
-        _waitingForVideo = true;
         _videoDeadline = Time.unscaledTime + VideoStartupTimeout;
         _video.url = new Uri(path).AbsoluteUri;
         _video.sendFrameReadyEvents = true;
@@ -371,7 +376,7 @@ public class MainMenu : MonoBehaviour
         _current = Screen.Prologue;
         _screens.ShowVideo(player.texture);
 
-        if (!_playingEnding || _preloadStarted)
+        if (_playback != ProloguePlayback.Ending || _preloadStarted)
             return;
 
         RunSaveOperationResult preload = _runs.PreloadNewRun();
@@ -385,12 +390,25 @@ public class MainMenu : MonoBehaviour
         if (_current != Screen.Prologue)
             return;
 
-        player.Stop();
-        _screens.VideoImage.texture = null;
+        if (_playback == ProloguePlayback.CreditsEnding)
+        {
+            ReturnFromCredits();
+            return;
+        }
+
+        _current = Screen.Loading;
+        StopVideo(player);
+        if (_playback == ProloguePlayback.CreditsOpening)
+        {
+            PreparePrologue(ProloguePlayback.CreditsEnding);
+            return;
+        }
+
+        bool ending = _playback == ProloguePlayback.Ending;
         PlayerPrefs.SetInt(PrologueProgressKey,
-            (int)(_playingEnding ? PrologueProgress.Completed : PrologueProgress.SelectionReached));
+            (int)(ending ? PrologueProgress.Completed : PrologueProgress.SelectionReached));
         PlayerPrefs.Save();
-        if (_playingEnding)
+        if (ending)
             EnterGameplayAsync(false).Forget();
         else
             ShowEngineerSelection();
@@ -398,25 +416,52 @@ public class MainMenu : MonoBehaviour
 
     private void OnVideoError(VideoPlayer player, string error)
     {
-        _waitingForVideo = false;
-        player.Stop();
-        _screens.VideoImage.texture = null;
-        _screens.Video.SetActive(false);
-        ShowLoading("PROLOGUE");
-        RunSaveLog.Error(RunSaveLog.Menu, error, this);
+        if (!_waitingForVideo && _current != Screen.Prologue)
+            return;
 
+        RunSaveLog.Error(RunSaveLog.Menu, error, this);
+        if (IsCreditsPlayback)
+        {
+            ReturnFromCredits();
+            ShowModal("CREDITS ERROR", "The credits video could not be played.", null);
+            return;
+        }
+
+        _current = Screen.Loading;
+        StopVideo(player);
+        _screens.Video.SetActive(false);
+        ShowLoading();
+
+        ProloguePlayback playback = _playback;
         bool requiresQuit = _preloadStarted;
         ShowModal("PROLOGUE ERROR", "The prologue could not be played.",
-            () => PreparePrologue(_playingEnding), requiresQuit ? QuitApplication : ShowMain,
+            () => PreparePrologue(playback), requiresQuit ? QuitApplication : ShowMain,
             "Retry", requiresQuit ? "Quit" : "Back");
     }
 
-    private void ShowLoading(string status)
+    private void ReturnFromCredits()
+    {
+        _current = Screen.Main;
+        _playback = ProloguePlayback.Opening;
+        StopVideo(_video);
+        ShowMain(false);
+        _creditsButton.Select();
+    }
+
+    private void StopVideo(VideoPlayer player)
+    {
+        _waitingForVideo = false;
+        player.sendFrameReadyEvents = false;
+        player.Stop();
+        _screens.VideoImage.texture = null;
+    }
+
+    private void ShowLoading()
     {
         _current = Screen.Loading;
         ClearFocus();
         _mainRoot.SetActive(false);
-        _screens.ShowLoading(status);
+        _screens.ShowLoading();
     }
 
     public void ExitGame()
@@ -427,7 +472,7 @@ public class MainMenu : MonoBehaviour
         ShowModal("QUIT", "Select a button >Yes or >No\n\n>Yes leave game\n>No do not leave", QuitApplication);
     }
 
-    private static void QuitApplication()
+    internal static void QuitApplication()
     {
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
@@ -438,16 +483,37 @@ public class MainMenu : MonoBehaviour
 
     private void ConfirmProfileAction(string title, string message, Action confirm) => ShowModal(title, message, confirm);
 
+    private void PromptForProfileName(Action<string> onCreate) =>
+        ShowModal("CREATE PROFILE", "Profile name", null, yes: "Create", no: "Cancel", confirmName: onCreate);
+
     private void ShowModal(string title, string message, Action confirm,
-        Action cancel = null, string yes = "Yes", string no = "No")
+        Action cancel = null, string yes = "Yes", string no = "No", Action<string> confirmName = null)
     {
         _modalPreviousFocus = EventSystem.current?.currentSelectedGameObject;
         _confirm = confirm;
+        _confirmName = confirmName;
         _cancel = cancel;
-        _screens.ShowModal(title, message, confirm == null ? string.Empty : yes, confirm == null ? "OK" : no);
+        bool hasConfirmation = confirm != null || confirmName != null;
+        _screens.ShowModal(title, message, hasConfirmation ? yes : string.Empty,
+            hasConfirmation ? no : "OK", confirmName != null);
     }
 
-    private void ConfirmModal() => CloseModal(_confirm);
+    private void ConfirmModal()
+    {
+        if (_confirmName == null)
+        {
+            CloseModal(_confirm);
+            return;
+        }
+
+        string name = _screens.ProfileName.Trim();
+        if (name.Length == 0)
+            return;
+
+        Action<string> confirmName = _confirmName;
+        CloseModal(() => confirmName(name));
+    }
+
     private void CancelModal() => CloseModal(_cancel);
 
     private void CloseModal(Action afterClose)
@@ -460,6 +526,7 @@ public class MainMenu : MonoBehaviour
 
         _modalPreviousFocus = null;
         _confirm = null;
+        _confirmName = null;
         _cancel = null;
         afterClose?.Invoke();
     }
@@ -483,6 +550,12 @@ public class MainMenu : MonoBehaviour
         if (_screens.ModalVisible)
         {
             CancelModal();
+            return;
+        }
+
+        if (IsCreditsPlayback)
+        {
+            ReturnFromCredits();
             return;
         }
 

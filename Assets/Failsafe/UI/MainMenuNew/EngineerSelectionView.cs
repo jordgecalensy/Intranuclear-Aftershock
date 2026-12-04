@@ -82,7 +82,8 @@ namespace Failsafe.UI.MainMenuNew
 
         public void ConfirmSelection()
         {
-            if (_startingRun ||
+            if (_selectionWindowRoot == null || !_selectionWindowRoot.activeInHierarchy ||
+                _startingRun ||
                 _runSessionCoordinator == null ||
                 _runSessionCoordinator.IsBusy)
             {
