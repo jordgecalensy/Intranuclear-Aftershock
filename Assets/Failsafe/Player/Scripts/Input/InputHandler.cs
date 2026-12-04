@@ -374,6 +374,8 @@ public class InputHandler : System.IDisposable
         SlantLeftTrigger = false;
     }
 
+    public bool IsGameplayInputEnabled => _playerActionMap?.enabled == true;
+
     public void SetGameplayInputEnabled(bool enabled)
     {
         if (_playerActionMap == null)
