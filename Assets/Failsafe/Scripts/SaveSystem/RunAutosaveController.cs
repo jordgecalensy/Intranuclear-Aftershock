@@ -14,7 +14,7 @@ namespace Failsafe.Scripts.SaveSystem
         private enum AutosaveTrigger
         {
             Periodic,
-            ApplicationQuit
+            Exit
         }
 
         private readonly IRunSaveService _runSaveService;
@@ -24,6 +24,7 @@ namespace Failsafe.Scripts.SaveSystem
         private float _nextSaveAttemptAt;
         private RunCheckpointBlockReason _lastReportedBlockReason;
         private bool _isDisposed;
+        private bool _quitCheckpointAttempted;
 
         public RunAutosaveController(
             IRunSaveService runSaveService,
@@ -51,7 +52,8 @@ namespace Failsafe.Scripts.SaveSystem
 
         public void Tick()
         {
-            if (!_runSaveService.IsRunActive ||
+            if (Time.timeScale <= 0f ||
+                !_runSaveService.IsRunActive ||
                 _runSaveService.IsRestoring ||
                 Time.realtimeSinceStartup < _nextSaveAttemptAt)
             {
@@ -76,12 +78,18 @@ namespace Failsafe.Scripts.SaveSystem
         private float RetrySeconds =>
             Mathf.Max(0.25f, _gameConfig.RunAutosaveRetrySeconds);
 
-        private void HandleApplicationQuitting()
+        private void HandleApplicationQuitting() => SaveBeforeExit(quittingApplication: true);
+
+        public void SaveBeforeExit(bool quittingApplication = false)
         {
+            if (quittingApplication && _quitCheckpointAttempted)
+                return;
+
+            _quitCheckpointAttempted |= quittingApplication;
             if (!_runSaveService.IsRunActive)
                 return;
 
-            TryCreateCheckpoint(AutosaveTrigger.ApplicationQuit);
+            TryCreateCheckpoint(AutosaveTrigger.Exit);
         }
 
         private void TryCreateCheckpoint(AutosaveTrigger trigger)
@@ -146,7 +154,7 @@ namespace Failsafe.Scripts.SaveSystem
                 ? "the checkpoint safety policy rejected the request"
                 : message;
 
-            if (trigger == AutosaveTrigger.ApplicationQuit)
+            if (trigger == AutosaveTrigger.Exit)
             {
                 RunSaveLog.Warning(
                     RunSaveLog.Autosave,
@@ -175,7 +183,7 @@ namespace Failsafe.Scripts.SaveSystem
 
         private static string DescribeTrigger(AutosaveTrigger trigger)
         {
-            return trigger == AutosaveTrigger.ApplicationQuit
+            return trigger == AutosaveTrigger.Exit
                 ? "Exit checkpoint"
                 : "Periodic checkpoint";
         }

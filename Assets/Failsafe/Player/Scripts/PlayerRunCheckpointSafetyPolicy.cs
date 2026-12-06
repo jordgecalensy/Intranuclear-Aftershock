@@ -84,10 +84,13 @@ namespace Failsafe.Player.Scripts
 
         public void Tick()
         {
+            if (Time.timeScale <= 0f)
+                return;
+
             if (_inputHandler.AttackTrigger.IsTriggered ||
                 _inputHandler.AttackTrigger.IsPressed)
             {
-                _lastCombatActivityAt = Time.realtimeSinceStartup;
+                _lastCombatActivityAt = Time.time;
             }
         }
 
@@ -184,7 +187,7 @@ namespace Failsafe.Player.Scripts
         private void HandleHealthChanged(float health)
         {
             if (health < _previousHealth)
-                _lastCombatActivityAt = Time.realtimeSinceStartup;
+                _lastCombatActivityAt = Time.time;
 
             _previousHealth = health;
         }
@@ -199,7 +202,7 @@ namespace Failsafe.Player.Scripts
             if (!IsDamageOverTime(damage))
                 return;
 
-            float now = Time.realtimeSinceStartup;
+            float now = Time.time;
             _lastDotDamageAt = now;
             _lastCombatActivityAt = now;
         }
@@ -252,7 +255,7 @@ namespace Failsafe.Player.Scripts
 
             return Mathf.Max(
                 0f,
-                activityAt + cooldown - Time.realtimeSinceStartup);
+                activityAt + cooldown - Time.time);
         }
     }
 }

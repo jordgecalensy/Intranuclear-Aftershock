@@ -1,4 +1,5 @@
 using System.Collections;
+using Failsafe.Music;
 using UnityEngine;
 using FMODUnity;     // EventReference, RuntimeManager
 using FMOD.Studio;  // EventInstance, EventDescription
@@ -30,6 +31,29 @@ public class MusicZoneManager : MonoBehaviour
 
     private EventInstance currentMusicInstance;
     private MusicZone currentZone;
+    private float _trackGain = 1f;
+    private bool _suspended;
+
+    private void OnEnable() => GameAudioSettings.MusicVolumeChanged += ApplyMusicVolume;
+
+    public void SetSuspended(bool suspended)
+    {
+        _suspended = suspended;
+        if (currentMusicInstance.isValid())
+            currentMusicInstance.setPaused(suspended);
+    }
+
+    private void ApplyMusicVolume()
+    {
+        if (currentMusicInstance.isValid())
+            currentMusicInstance.setVolume(_trackGain * GameAudioSettings.MusicVolume);
+    }
+
+    private void SetTrackGain(float gain)
+    {
+        _trackGain = gain;
+        ApplyMusicVolume();
+    }
 
     private Coroutine fadeCoroutine;
     private Coroutine monitorCoroutine;
@@ -221,8 +245,9 @@ public class MusicZoneManager : MonoBehaviour
         if (fadeInDuration > 0f)
             StartCoroutine(FadeIn(currentMusicInstance, fadeInDuration));
         else
-            currentMusicInstance.setVolume(1f);
+            SetTrackGain(1f);
 
+        currentMusicInstance.setPaused(_suspended);
         currentMusicInstance.start();
     }
 
@@ -250,14 +275,14 @@ public class MusicZoneManager : MonoBehaviour
             yield break;
         }
 
-        currentMusicInstance.getVolume(out float startVol, out _);
+        float startVol = _trackGain;
 
         float t = 0f;
         while (t < fadeDuration && currentMusicInstance.isValid())
         {
             t += Time.deltaTime;
             float v = Mathf.Lerp(startVol, 0f, t / fadeDuration);
-            currentMusicInstance.setVolume(v);
+            SetTrackGain(v);
             yield return null;
         }
 
@@ -273,19 +298,19 @@ public class MusicZoneManager : MonoBehaviour
     {
         if (!instance.isValid()) yield break;
 
-        instance.setVolume(0f);
+        SetTrackGain(0f);
 
         float t = 0f;
         while (t < fadeDuration && instance.isValid())
         {
             t += Time.deltaTime;
             float v = Mathf.Lerp(0f, 1f, t / fadeDuration);
-            instance.setVolume(v);
+            SetTrackGain(v);
             yield return null;
         }
 
         if (instance.isValid())
-            instance.setVolume(1f);
+            SetTrackGain(1f);
     }
 
     public void SetMusicParameter(string parameterName, float value, bool ignoreSeekSpeed = false)
@@ -311,7 +336,7 @@ public class MusicZoneManager : MonoBehaviour
 
         while (true)
         {
-            if (currentMusicInstance.isValid())
+            if (!_suspended && currentMusicInstance.isValid())
             {
                 currentMusicInstance.getPlaybackState(out PLAYBACK_STATE s);
 
@@ -390,7 +415,11 @@ public class MusicZoneManager : MonoBehaviour
         PlayNext(fadeIn);
     }
 
-    private void OnDisable()  => Cleanup();
+    private void OnDisable()
+    {
+        GameAudioSettings.MusicVolumeChanged -= ApplyMusicVolume;
+        Cleanup();
+    }
     private void OnDestroy()  => Cleanup();
 
     private void StopRunningCoroutines()
