@@ -1,3 +1,4 @@
+using System;
 using Assets.Failsafe.Scripts.RandomGeneration;
 using Cysharp.Threading.Tasks;
 using Failsafe.Scripts.SaveSystem;
@@ -32,6 +33,20 @@ namespace Failsafe.UI.MainMenuNew
         private EngineerSelectionState _selectionState;
         private IRunSessionCoordinator _runSessionCoordinator;
         private bool _startingRun;
+        private Action _onConfirmed;
+        private Action _onClosed;
+
+        public void OpenForNewRun(Action onConfirmed, Action onClosed)
+        {
+            _onConfirmed = onConfirmed;
+            _onClosed = onClosed;
+            OpenForNewRun();
+        }
+
+        public void Hide()
+        {
+            _selectionWindowRoot.SetActive(false);
+        }
 
         [Inject]
         public void Construct(
@@ -67,7 +82,8 @@ namespace Failsafe.UI.MainMenuNew
 
         public void ConfirmSelection()
         {
-            if (_startingRun ||
+            if (_selectionWindowRoot == null || !_selectionWindowRoot.activeInHierarchy ||
+                _startingRun ||
                 _runSessionCoordinator == null ||
                 _runSessionCoordinator.IsBusy)
             {
@@ -77,6 +93,16 @@ namespace Failsafe.UI.MainMenuNew
             if (_selectionState == null || !_selectionState.HasSelection)
             {
                 SetError("Select an engineer before starting the run.");
+                return;
+            }
+
+            if (_onConfirmed != null)
+            {
+                Action onConfirmed = _onConfirmed;
+                _onConfirmed = null;
+                _onClosed = null;
+                Hide();
+                onConfirmed();
                 return;
             }
 
@@ -128,8 +154,13 @@ namespace Failsafe.UI.MainMenuNew
             if (_selectionWindowRoot != null)
                 _selectionWindowRoot.SetActive(false);
 
-            if (_mainMenuRoot != null)
+            if (_mainMenuRoot != null && _onClosed == null)
                 _mainMenuRoot.SetActive(true);
+
+            Action onClosed = _onClosed;
+            _onConfirmed = null;
+            _onClosed = null;
+            onClosed?.Invoke();
         }
 
         private void HandleEngineerSelected(int engineerIndex)
@@ -291,11 +322,13 @@ namespace Failsafe.UI.MainMenuNew
 
         private void ShowSelectionWindow()
         {
-            if (_mainMenuRoot != null)
+            if (_mainMenuRoot != null && _onConfirmed == null)
                 _mainMenuRoot.SetActive(false);
 
             if (_selectionWindowRoot != null)
                 _selectionWindowRoot.SetActive(true);
+
+            _rerollButton?.Select();
         }
 
         private void SetError(string message)

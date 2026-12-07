@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using Failsafe.Player.Scripts.Interaction;
 using Failsafe.Scripts.EffectSystem;
 using UnityEngine;
 using VContainer;
@@ -29,6 +30,7 @@ public class ItemDamageComponent : MonoBehaviour
     private readonly Dictionary<Transform, float> _lastHitTimes = new();
 
     private Rigidbody _ownRigidbody;
+    private PhysicsInteraction _physicsInteraction;
     private IEffectApplicationService _effects;
 
     [Inject]
@@ -40,6 +42,7 @@ public class ItemDamageComponent : MonoBehaviour
     private void Awake()
     {
         _ownRigidbody = GetComponentInParent<Rigidbody>();
+        _physicsInteraction = GetComponentInParent<PhysicsInteraction>();
 
         _ownColliders.Clear();
         GetComponentsInChildren(true, _ownColliders);
@@ -124,6 +127,10 @@ public class ItemDamageComponent : MonoBehaviour
             return;
 
         if (sourceCollider == null || ownHitCollider == null)
+            return;
+
+        if (sourceRigidbody != null && _physicsInteraction != null && _physicsInteraction.IsDragging &&
+            sourceRigidbody.gameObject == _physicsInteraction.CarryingObject)
             return;
 
         if (!IsDamagingObjectAllowed(sourceCollider))

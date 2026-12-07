@@ -1,17 +1,7 @@
 using UnityEngine;
-using FMOD.Studio;
-using FMODUnity;
+using Failsafe.Music;
 
-public class ApplySavedFMODMasterVolume : MonoBehaviour
+public class ApplySavedVolume : MonoBehaviour
 {
-    private const string VolumeKey = "FMOD_MasterVolume";
-    private Bus masterBus;
-
-    private void Awake()
-    {
-        masterBus = RuntimeManager.GetBus("bus:/");
-
-        float savedVolume = PlayerPrefs.GetFloat(VolumeKey, 1f);
-        masterBus.setVolume(savedVolume);
-    }
+    private void Start() => GameAudioSettings.ApplyMasterVolume();
 }
