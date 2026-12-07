@@ -225,6 +225,7 @@ public class PlayerHandsContainer
 
         Item item = _itemInHand.ItemObject;
 
+        SoundUtils3D.Stop(item.gameObject);
         item.ToWorldState();
 
         _rightHandItemPlace.DetachChildren();
@@ -247,6 +248,7 @@ public class PlayerHandsContainer
 
         Item item = _itemInHand.ItemObject;
 
+        SoundUtils3D.Stop(item.gameObject);
         item.ToInventoryState();
         item.transform.SetParent(null, true);
 

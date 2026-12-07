@@ -13,6 +13,8 @@ public class Circular : IUsable, ITickable
     private IEffectApplicationService _effects;
     private InputHandler _inputHandler;
     private bool _parseItemWorked = false;
+    private string _angleToolState = "Angle_Tool_State";
+    private string _angleToolSpeed = "Angle_Tool_Speed";
 
     private float _durationWork = 0;
     public Circular(
@@ -27,27 +29,32 @@ public class Circular : IUsable, ITickable
     public void Tick()
     {
         if (!_parseItemWorked) return;
-        if (_durationWork < 0)
+        if (_durationWork < 0) 
+        {
             _durationWork = 0;
-        if (_durationWork > _data.CircularStages[_data.CircularStages.Count - 1].StageDuration)
+        }
+        else if (_durationWork > _data.CircularStages[_data.CircularStages.Count - 1].StageDuration)
             _durationWork = _data.CircularStages[_data.CircularStages.Count - 1].StageDuration;
 
         if (_inputHandler.AttackTrigger.IsTriggered && _durationWork < _data.CircularStages[_data.CircularStages.Count - 1].StageDuration)
         {
             _durationWork += Time.deltaTime * _data.TimeChargeModifier;
 
-            SoundUtils3D.Play(_item.gameObject, _item.ItemData.EmptyUseSFX);
+            SoundUtils3D.SetParameter(_item.gameObject, _angleToolState, 2f);
         }
         else if (!_inputHandler.AttackTrigger.IsTriggered && _durationWork > 0)
         {
             _durationWork -= Time.deltaTime / _data.TimeDischargeModifier;
 
-            SoundUtils3D.Stop(_item.gameObject);
+            SoundUtils3D.SetParameter(_item.gameObject, _angleToolState, 1f);
             SoundUtils3D.Stop(_item.gameObject.transform.GetChild(0).gameObject);
         }
+
+        SoundUtils3D.SetParameter(_item.gameObject, _angleToolSpeed, _durationWork / 3);
     }
     public ItemUseResult Use()
     {
+        SoundUtils3D.Play(_item.gameObject, _item.ItemData.EmptyUseSFX);
         TryDamageDealing(Raycast());
         return new ItemUseResult() { ItemStateAfterUse = ItemState.Hold, UsageType = UsageType.HoldToUse };
     }
