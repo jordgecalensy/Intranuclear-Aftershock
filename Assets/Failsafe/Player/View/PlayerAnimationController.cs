@@ -37,6 +37,7 @@ namespace Failsafe.Player
         private int _throwItemId = Animator.StringToHash("ThrowItem");
         private int _switchGrenade = Animator.StringToHash("SwithGrenadeId");
         private int _wrenchLightAttackId = Animator.StringToHash("WrenchLightAttack");
+        private int _variationWrenchLAttackId = Animator.StringToHash("VariationWrenchLAttack");
         private int _wrenchHeavytAttackId = Animator.StringToHash("WrenchHeavytAttack");
         private int _circularAttackId = Animator.StringToHash("CircularAttack");
         // --- НОВОЕ: настройки синхронизации скорости анимации ---
@@ -45,6 +46,8 @@ namespace Failsafe.Player
         private const float AnimMaxSpeed = 1.00f;            // верхний предел для клипов
         private const float AnimSmooth   = 12f;              // эксп. сглаживание (чем больше — быстрее)
         private float _defaultAnimSpeed = 1f;                // чтобы вернуть при Dispose
+
+        private int _variationWrenchLAttack = 1;             // Временно для проигрывания разных вариаций лёгкой аттаки
         // --------------------------------------------------------
 
         public PlayerAnimationController(PlayerController playerController, PlayerView playerView, PlayerHandsSystem playerHandsSystem, PlayerHandsContainer playerHandsContainer)
@@ -147,7 +150,14 @@ namespace Failsafe.Player
                     break;
                 case ItemType.Tool:
                     if (ItsDefaultUse)
+                    {
+                        _animator.SetInteger(_variationWrenchLAttackId, _variationWrenchLAttack);
                         _animator.SetTrigger(_wrenchLightAttackId);
+                        if (_variationWrenchLAttack == 1)
+                            _variationWrenchLAttack = 2;
+                        else if(_variationWrenchLAttack == 2)
+                            _variationWrenchLAttack = 1;
+                    }
                     else
                         _animator.SetTrigger(_wrenchHeavytAttackId);
                     break;

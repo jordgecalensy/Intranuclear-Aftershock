@@ -1,4 +1,5 @@
 ﻿using Failsafe.Items;
+using Failsafe.Player.View;
 using Failsafe.Scripts.EffectSystem;
 using UnityEngine;
 using VContainer;
@@ -12,7 +13,11 @@ public class Circular : IUsable, ITickable
     private CircularData _data;
     private IEffectApplicationService _effects;
     private InputHandler _inputHandler;
+    private Animator _animator;
+
     private bool _parseItemWorked = false;
+
+    private int _isCircularAttackingId = Animator.StringToHash("IsCircularAttacking");
     private string _angleToolState = "Angle_Tool_State";
     private string _angleToolSpeed = "Angle_Tool_Speed";
 
@@ -20,11 +25,13 @@ public class Circular : IUsable, ITickable
     public Circular(
         CircularData data, 
         IEffectApplicationService effects, 
-        InputHandler inputHandler)
+        InputHandler inputHandler,
+        PlayerView playerView)
     {
         _data = data;
         _effects = effects;
         _inputHandler = inputHandler;
+        _animator = playerView.Animator;
     }
     public void Tick()
     {
@@ -40,12 +47,14 @@ public class Circular : IUsable, ITickable
         {
             _durationWork += Time.deltaTime * _data.TimeChargeModifier;
 
+            _animator.SetBool(_isCircularAttackingId, true);
             SoundUtils3D.SetParameter(_item.gameObject, _angleToolState, 2f);
         }
         else if (!_inputHandler.AttackTrigger.IsTriggered && _durationWork > 0)
         {
             _durationWork -= Time.deltaTime / _data.TimeDischargeModifier;
 
+            _animator.SetBool(_isCircularAttackingId, false);
             SoundUtils3D.SetParameter(_item.gameObject, _angleToolState, 1f);
             SoundUtils3D.Stop(_item.gameObject.transform.GetChild(0).gameObject);
         }
