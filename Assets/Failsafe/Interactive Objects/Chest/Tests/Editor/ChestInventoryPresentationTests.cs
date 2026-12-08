@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
 using Assets.Failsafe.Scripts.RandomGeneration;
@@ -624,15 +624,27 @@ namespace Failsafe.Chests.Tests
                 };
             }
 
-            public void AltMode() { }
+            public ItemUseResult AltMode()
+            {
+                return new ItemUseResult
+                {
+                    UsageType = UsageType.ClickToUse,
+                    ItemStateAfterUse = ItemState.Hold
+                };
+
+            }
             public void ParseItem(Item itemObject) { }
 
             public void GetItemUseDelays(
-                out float useStartDelay,
-                out float useDelay)
+                out float startDelay,
+                out float useDelay,
+                out float startAltUseDelay,
+                out float altUseDelay)
             {
-                useStartDelay = 0f;
+                startDelay = 0f;
                 useDelay = 0f;
+                startAltUseDelay = 0f;
+                altUseDelay = 0f;
             }
         }
     }
