@@ -21,9 +21,9 @@ namespace Failsafe.Scripts.DependencyInjection
             builder.Register<SceneLoader.SceneLoader>(Lifetime.Singleton)
                 .As<ISceneLoader>();
 
-            builder.Register<IRunSaveRepository>(
-                _ => new RunSaveRepository(),
-                Lifetime.Singleton);
+            builder.Register<RunProfileStore>(Lifetime.Singleton);
+            builder.Register<ProfileRunSaveRepository>(Lifetime.Singleton)
+                .As<IRunSaveRepository>();
 
             builder.Register<RunSaveParticipantRegistry>(Lifetime.Singleton)
                 .AsSelf();

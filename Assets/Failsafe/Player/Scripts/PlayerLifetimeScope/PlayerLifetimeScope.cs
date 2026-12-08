@@ -1,4 +1,5 @@
 ﻿using Failsafe.Items;
+using Failsafe.Chests;
 using Failsafe.Player.Model;
 using Failsafe.Inventory.Integration;
 using Failsafe.Player.Scripts;
@@ -13,6 +14,7 @@ using Failsafe.Scripts.Damage.Providers;
 using Failsafe.Scripts.EffectSystem;
 using Failsafe.Scripts.Health;
 using Failsafe.Scripts.SaveSystem;
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using VContainer;
@@ -31,6 +33,7 @@ namespace Failsafe.Player
         [SerializeField] private InputActionAsset _inputActionAsset;
         [SerializeField] private DamageableComponent _damageable;
         [SerializeField] private Camera _playerCam;
+        [SerializeField] private TMP_FontAsset _pauseMenuFont;
 
         [Header("Combat")]
         [SerializeField] private WeaponController _weaponController;
@@ -112,6 +115,7 @@ namespace Failsafe.Player
 
             builder.RegisterEntryPoint<PlayerAnimationController>(Lifetime.Scoped);
 
+            builder.Register<PlayerCameraPoseOverride>(Lifetime.Scoped);
             builder.RegisterEntryPoint<PlayerCameraController>(Lifetime.Scoped);
 
             builder.RegisterComponentInHierarchy<PlayerUIController>();
@@ -159,7 +163,10 @@ namespace Failsafe.Player
                 .As<IRunCheckpointSafetyPolicy>()
                 .AsSelf();
 
-            builder.RegisterEntryPoint<RunAutosaveController>(Lifetime.Scoped);
+            builder.RegisterEntryPoint<RunAutosaveController>(Lifetime.Scoped).AsSelf();
+            builder.RegisterEntryPoint<PauseMenuPresenter>(Lifetime.Scoped)
+                .WithParameter(transform)
+                .WithParameter(_pauseMenuFont);
 
             builder.RegisterEntryPoint<SelectedEngineerPerkApplier>(Lifetime.Scoped);
 
@@ -203,6 +210,8 @@ namespace Failsafe.Player
             builder.RegisterEntryPoint<InventoryQuickSlotEquipService>(
                     Lifetime.Singleton)
                 .AsSelf();
+            builder.Register<ChestTransferService>(Lifetime.Scoped);
+            builder.Register<ChestInteractionSession>(Lifetime.Scoped);
             builder.RegisterEntryPoint<SelectedEngineerStartingItemGranter>(
                 Lifetime.Scoped);
             builder.RegisterEntryPoint<InventoryRunSaveParticipant>(

@@ -12,13 +12,17 @@ public abstract class ExplosiveObject : MonoBehaviour
 
     private IEffectApplicationService _effects;
 
+    public virtual float ExplosionRadius => Data != null ? Data.ExplosionRadius : 0f;
+
     [Inject]
     public void Construct(IEffectApplicationService effects)
     {
         _effects = effects;
     }
 
-    public void Explosion()
+    public virtual void Explosion() => Explosion(null);
+
+    public void Explosion(Collider contactCollider)
     {
         if (Data == null)
         {
@@ -33,21 +37,22 @@ public abstract class ExplosiveObject : MonoBehaviour
             EffectBundle explosionEffects = ResolveExplosionEffects();
             bool useEffectBundle = explosionEffects != null && ResolveEffectsIfNeeded();
 
+            if (contactCollider != null)
+            {
+                Vector3 direction = (contactCollider.bounds.center - transform.position).normalized;
+                ApplyExplosionEffect(contactCollider, direction, explosionEffects, useEffectBundle);
+            }
+
             foreach (var hitInfo in hitsInfo)
             {
+                if (hitInfo == null || hitInfo == contactCollider) continue;
                 Vector3 directionToEnemy = (hitInfo.transform.position - transform.position).normalized;
                 RaycastHit hit;
                 if (Physics.Raycast(transform.position, directionToEnemy, out hit, Data.ExplosionRadius))
                 {
                     if (HitsChecking(hit, hitInfo)) continue;
 
-                    if (useEffectBundle)
-                        BundleExplosionEffect(explosionEffects, hitInfo, directionToEnemy);
-                    else
-                    {
-                        DamagebleExplosionEffect(hitInfo);
-                        PhysicsExplosionEffect(hitInfo, directionToEnemy);
-                    }
+                    ApplyExplosionEffect(hitInfo, directionToEnemy, explosionEffects, useEffectBundle);
                 }
             }
 
@@ -58,6 +63,18 @@ public abstract class ExplosiveObject : MonoBehaviour
             Destroy(gameObject);
         }
     }
+
+    private void ApplyExplosionEffect(Collider target, Vector3 direction, EffectBundle effects, bool useEffectBundle)
+    {
+        if (useEffectBundle)
+            BundleExplosionEffect(effects, target, direction);
+        else
+        {
+            DamagebleExplosionEffect(target);
+            PhysicsExplosionEffect(target, direction);
+        }
+    }
+
     protected virtual bool HitsChecking(RaycastHit hit, Collider hitInfo)
     {
         if (!Data.IgnoreCollision)
@@ -65,7 +82,7 @@ public abstract class ExplosiveObject : MonoBehaviour
             if (hitInfo.name != hit.collider.name)
             {
                 if (hitInfo.tag == "Player" || hitInfo.tag == "Enemy")
-                    Debug.Log($"{hitInfo.gameObject.name} за препядствием {hit.collider.name}");
+                    global::Failsafe.Debugging.GameplayLog.Trace($"{hitInfo.gameObject.name} за препядствием {hit.collider.name}");
                 return true;
             }
             return false;
@@ -76,7 +93,7 @@ public abstract class ExplosiveObject : MonoBehaviour
             {
                 return true;
             }
-            Debug.Log($"{hitInfo.gameObject.name}");
+            global::Failsafe.Debugging.GameplayLog.Trace($"{hitInfo.gameObject.name}");
             return false; 
         }
     }
@@ -85,13 +102,13 @@ public abstract class ExplosiveObject : MonoBehaviour
         DamageableComponent damageableComponent = hitInfo.GetComponentInParent<DamageableComponent>();
         if (damageableComponent == null || DamagedObjects.Contains(damageableComponent.gameObject)) return;
         damageableComponent.TakeDamage(new FlatDamage(Data.ExplosionDamage));
-        Debug.Log($"{hitInfo.name} Take {Data.ExplosionDamage} Damage");
+        global::Failsafe.Debugging.GameplayLog.Trace($"{hitInfo.name} Take {Data.ExplosionDamage} Damage");
         DamagedObjects.Add(damageableComponent.gameObject);
     }
     protected virtual void PhysicsExplosionEffect(Collider hitInfo, Vector3 directionToEnemy)
     {
         if (hitInfo.GetComponent<Rigidbody>() == null) return;
-        Debug.Log($"Rigidbody: {hitInfo.name}");
+        global::Failsafe.Debugging.GameplayLog.Trace($"Rigidbody: {hitInfo.name}");
         hitInfo.GetComponent<Rigidbody>().AddForce(directionToEnemy * Data.ExplosionForce, ForceMode.Impulse);
     }
 

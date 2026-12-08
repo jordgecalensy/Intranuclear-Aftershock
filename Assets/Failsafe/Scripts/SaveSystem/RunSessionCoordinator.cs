@@ -1,13 +1,16 @@
 using System;
 using Cysharp.Threading.Tasks;
 using Failsafe.Scripts.Configs;
+using UnityEngine;
 
 namespace Failsafe.Scripts.SaveSystem
 {
     public interface IRunSessionCoordinator
     {
         bool IsBusy { get; }
+        bool IsNewRunSceneReady { get; }
 
+        RunSaveOperationResult PreloadNewRun();
         UniTask<RunSaveOperationResult> StartNewRunAsync();
         UniTask<RunSaveOperationResult> ContinueRunAsync();
         UniTask<RunSaveOperationResult> ReturnToMainMenuAsync();
@@ -19,8 +22,10 @@ namespace Failsafe.Scripts.SaveSystem
         private readonly ISceneLoader _sceneLoader;
         private readonly GameConfig _gameConfig;
         private readonly EngineerRunSaveParticipant _engineerSaveParticipant;
+        private AsyncOperation _newRunPreload;
 
         public bool IsBusy { get; private set; }
+        public bool IsNewRunSceneReady => _newRunPreload != null && _newRunPreload.progress >= 0.9f;
 
         public RunSessionCoordinator(
             IRunSaveService runSaveService,
@@ -33,6 +38,32 @@ namespace Failsafe.Scripts.SaveSystem
             _gameConfig = gameConfig ?? throw new ArgumentNullException(nameof(gameConfig));
             _engineerSaveParticipant = engineerSaveParticipant ??
                 throw new ArgumentNullException(nameof(engineerSaveParticipant));
+        }
+
+        public RunSaveOperationResult PreloadNewRun()
+        {
+            if (IsBusy)
+                return BusyFailure();
+
+            if (_newRunPreload != null)
+                return RunSaveOperationResult.Success();
+
+            string sceneName = NormalizeSceneName(_gameConfig.FirstGameplaySceneName);
+            string validationError = ValidateSceneName(sceneName, nameof(GameConfig.FirstGameplaySceneName))
+                ?? ValidateMainMenuSceneName();
+            if (validationError != null)
+                return RunSaveOperationResult.Failure(validationError);
+
+            try
+            {
+                _newRunPreload = _sceneLoader.PreloadScene(sceneName);
+                return RunSaveOperationResult.Success();
+            }
+            catch (Exception exception)
+            {
+                return RunSaveOperationResult.Failure(
+                    $"Failed to preload scene '{sceneName}': {exception.Message}");
+            }
         }
 
         public async UniTask<RunSaveOperationResult> StartNewRunAsync()
@@ -53,7 +84,7 @@ namespace Failsafe.Scripts.SaveSystem
 
             try
             {
-                RunSaveOperationResult sceneLoadResult = await TryLoadSceneAsync(firstSceneName);
+                RunSaveOperationResult sceneLoadResult = await ActivateNewRunSceneAsync(firstSceneName);
                 if (!sceneLoadResult.Succeeded)
                     return sceneLoadResult;
 
@@ -78,7 +109,7 @@ namespace Failsafe.Scripts.SaveSystem
 
         public async UniTask<RunSaveOperationResult> ContinueRunAsync()
         {
-            if (IsBusy)
+            if (IsBusy || _newRunPreload != null)
                 return BusyFailure();
 
             string validationError = ValidateMainMenuSceneName();
@@ -149,7 +180,7 @@ namespace Failsafe.Scripts.SaveSystem
 
         public async UniTask<RunSaveOperationResult> ReturnToMainMenuAsync()
         {
-            if (IsBusy)
+            if (IsBusy || _newRunPreload != null)
                 return BusyFailure();
 
             string mainMenuSceneName =
@@ -186,6 +217,18 @@ namespace Failsafe.Scripts.SaveSystem
                 return RunSaveOperationResult.Failure(
                     $"Failed to load scene '{sceneName}': {exception.Message}");
             }
+        }
+
+        private async UniTask<RunSaveOperationResult> ActivateNewRunSceneAsync(string sceneName)
+        {
+            if (_newRunPreload == null)
+                return await TryLoadSceneAsync(sceneName);
+
+            AsyncOperation operation = _newRunPreload;
+            _newRunPreload = null;
+            operation.allowSceneActivation = true;
+            await operation.ToUniTask();
+            return RunSaveOperationResult.Success();
         }
 
         private async UniTask<RunSaveOperationResult> ReturnToMainMenuAfterFailureAsync(string operationError)
