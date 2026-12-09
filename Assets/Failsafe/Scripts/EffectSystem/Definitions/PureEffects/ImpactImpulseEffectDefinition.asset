@@ -12,12 +12,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f62830038c0a8ca4bbfeca5689fa0d17, type: 3}
   m_Name: ImpactImpulseEffectDefinition
   m_EditorClassIdentifier: 
-  _strength: 8
-  _upwardBias: 0.15
+  _showInHud: 0
+  _hudIcon: {fileID: 0}
+  _hudDurationColor: {r: 1, g: 1, b: 1, a: 1}
+  _strength: 7
+  _upwardBias: 0.25
   _scaleByContextPower: 1
-  _maxImpulseMagnitude: 30
+  _maxImpulseMagnitude: 8
+  _useContextDirection: 0
+  _useContextPoint: 0
   _forceMode: 1
   _applyAtImpactPoint: 1
-  _affectKinematicRigidbodies: 0
+  _affectKinematicRigidbodies: 1
   _preferImpactReceiver: 1
   _log: 1

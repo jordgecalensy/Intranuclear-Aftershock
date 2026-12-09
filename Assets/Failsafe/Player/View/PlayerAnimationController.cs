@@ -35,13 +35,19 @@ namespace Failsafe.Player
         private int _pickUpId = Animator.StringToHash("PickUp");
         private int _shootId = Animator.StringToHash("Shoot");
         private int _throwItemId = Animator.StringToHash("ThrowItem");
-
+        private int _switchGrenade = Animator.StringToHash("SwithGrenadeId");
+        private int _wrenchLightAttackId = Animator.StringToHash("WrenchLightAttack");
+        private int _variationWrenchLAttackId = Animator.StringToHash("VariationWrenchLAttack");
+        private int _wrenchHeavytAttackId = Animator.StringToHash("WrenchHeavytAttack");
+        private int _circularAttackId = Animator.StringToHash("CircularAttack");
         // --- НОВОЕ: настройки синхронизации скорости анимации ---
         private const bool  AnimFollowMoveMultiplier = true; // включить/выключить привязку
         private const float AnimMinSpeed = 0.20f;            // не давать анимации «умирать»
         private const float AnimMaxSpeed = 1.00f;            // верхний предел для клипов
         private const float AnimSmooth   = 12f;              // эксп. сглаживание (чем больше — быстрее)
         private float _defaultAnimSpeed = 1f;                // чтобы вернуть при Dispose
+
+        private int _variationWrenchLAttack = 1;             // Временно для проигрывания разных вариаций лёгкой аттаки
         // --------------------------------------------------------
 
         public PlayerAnimationController(PlayerController playerController, PlayerView playerView, PlayerHandsSystem playerHandsSystem, PlayerHandsContainer playerHandsContainer)
@@ -125,7 +131,7 @@ namespace Failsafe.Player
             _animator.ResetTrigger(_jumpId);
         }
 
-        public void OnUseItem(ItemType itemType)
+        public void OnUseItem(ItemType itemType, bool ItsDefaultUse)
         {
             switch (itemType)
             {
@@ -133,11 +139,30 @@ namespace Failsafe.Player
                     _animator.SetTrigger(_healId);
                     ActivateLayerForSeconds(_upperBodyLayerId, 2.5f).Forget();
                     break;
-                case ItemType.Gun:
+                case ItemType.StasisGun:
                     _animator.SetTrigger(_shootId);
                     break;
                 case ItemType.Grenade:
-                    _animator.SetTrigger(_throwItemId);
+                    if(ItsDefaultUse)
+                        _animator.SetTrigger(_throwItemId);
+                    else
+                        _animator.SetTrigger(_switchGrenade);
+                    break;
+                case ItemType.Tool:
+                    if (ItsDefaultUse)
+                    {
+                        _animator.SetInteger(_variationWrenchLAttackId, _variationWrenchLAttack);
+                        _animator.SetTrigger(_wrenchLightAttackId);
+                        if (_variationWrenchLAttack == 1)
+                            _variationWrenchLAttack = 2;
+                        else if(_variationWrenchLAttack == 2)
+                            _variationWrenchLAttack = 1;
+                    }
+                    else
+                        _animator.SetTrigger(_wrenchHeavytAttackId);
+                    break;
+                case ItemType.Circular:
+                    _animator.SetTrigger(_circularAttackId);
                     break;
                 default:
                     break;
@@ -146,7 +171,7 @@ namespace Failsafe.Player
 
         public void OnTakeItem(ItemType itemType)
         {
-            _animator.SetInteger("Item", (int)itemType+1);
+            _animator.SetInteger("Item", (int)itemType);
             _animator.SetTrigger(_pickUpId);
             _animator.SetLayerWeight(_upperBodyLayerId, 1);
         }
