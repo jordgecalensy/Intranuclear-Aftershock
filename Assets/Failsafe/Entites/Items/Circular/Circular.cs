@@ -52,7 +52,7 @@ public class Circular : IUsable, ITickable
         }
         else if (!_inputHandler.AttackTrigger.IsTriggered && _durationWork > 0)
         {
-            _durationWork -= Time.deltaTime / _data.TimeDischargeModifier;
+            _durationWork -= Time.deltaTime * _data.TimeDischargeModifier;
 
             _animator.SetBool(_isCircularAttackingId, false);
             SoundUtils3D.SetParameter(_item.gameObject, _angleToolState, 1f);
