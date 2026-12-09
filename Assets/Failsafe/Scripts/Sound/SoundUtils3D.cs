@@ -1,4 +1,4 @@
-using FMODUnity;
+﻿using FMODUnity;
 using UnityEngine;
 
 public static class SoundUtils3D
@@ -12,8 +12,12 @@ public static class SoundUtils3D
             if (emitter.EventReference.Guid != eventReference.Guid)
             {
                 emitter.ChangeEvent(eventReference);
+
+                emitter.Play();
+                return;
             }
 
+            if (emitter.IsPlaying()) return;
             emitter.Play();
         }
         else
