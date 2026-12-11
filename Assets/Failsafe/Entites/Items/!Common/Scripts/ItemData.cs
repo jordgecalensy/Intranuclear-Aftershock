@@ -5,6 +5,11 @@ using UnityEngine;
 public enum ItemType
 {
     /// <summary>
+    /// Заглушка для анимации подбора
+    /// </summary>
+    Defoult,
+
+    /// <summary>
     /// Расходник
     /// </summary>
     Consumable,
@@ -33,7 +38,12 @@ public enum ItemType
     /// <summary>
     /// Инструмент
     /// </summary>
-    Tool
+    Tool,
+
+    /// <summary>
+    /// Циркулярка
+    /// </summary>
+    Circular
 }
 
 [CreateAssetMenu(fileName = "ItemData", menuName = "ScriptableObjects/Entities/ItemData")]
@@ -92,6 +102,10 @@ public class ItemData : ScriptableObject
     [Header("Use Timings")]
     public float StartUseDelay = 0f;
     public float UseDelay = 0.2f;
+
+    [Header("Alternative Use Timings")]
+    public float StartAltUseDelay = 0f;
+    public float UseAltDelay = 0.2f;
 
     [Header("Energy / Charges")]
     [Tooltip("Если false, поля энергии игнорируются.")]
