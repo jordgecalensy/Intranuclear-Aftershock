@@ -17,6 +17,8 @@ namespace Failsafe.UI.Terminal
         [SerializeField] private UnityEngine.UI.Button _actionButton;
         [SerializeField] private UnityEngine.UI.Button _closeButton;
         [SerializeField] private CanvasGroup _actionGroup;
+        [Tooltip("Enable Escape and keyboard selection for the standalone screen-space window.")]
+        [SerializeField] private bool _screenSpaceInput = true;
 
         [Header("Status text")]
         [SerializeField] private string _activeStatus = "Активна";
@@ -54,7 +56,8 @@ namespace Failsafe.UI.Terminal
 
         private void OnEnable()
         {
-            _previousSelection = EventSystem.current?.currentSelectedGameObject;
+            if (_screenSpaceInput)
+                _previousSelection = EventSystem.current?.currentSelectedGameObject;
             if (_deactivator != null)
                 _deactivator.StateChanged += Refresh;
 
@@ -67,7 +70,7 @@ namespace Failsafe.UI.Terminal
                 _deactivator.StateChanged -= Refresh;
 
             EventSystem events = EventSystem.current;
-            if (events != null && events.currentSelectedGameObject != null &&
+            if (_screenSpaceInput && events != null && events.currentSelectedGameObject != null &&
                 events.currentSelectedGameObject.transform.IsChildOf(transform))
             {
                 events.SetSelectedGameObject(
@@ -81,7 +84,7 @@ namespace Failsafe.UI.Terminal
 
         private void Update()
         {
-            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            if (_screenSpaceInput && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
                 Close();
         }
 
@@ -106,7 +109,8 @@ namespace Failsafe.UI.Terminal
                 return;
 
             Refresh();
-            (_actionButton.interactable ? _actionButton : _closeButton).Select();
+            if (_screenSpaceInput)
+                (_actionButton.interactable ? _actionButton : _closeButton).Select();
         }
 
         public void Close()
@@ -140,7 +144,8 @@ namespace Failsafe.UI.Terminal
             _actionButton.interactable = available;
             _actionGroup.alpha = available ? 1f : 0.35f;
 
-            if (!available && EventSystem.current?.currentSelectedGameObject == _actionButton.gameObject)
+            if (_screenSpaceInput && !available &&
+                EventSystem.current?.currentSelectedGameObject == _actionButton.gameObject)
                 _closeButton.Select();
         }
 
