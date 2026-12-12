@@ -21,23 +21,36 @@ public class CameraManager : MonoBehaviour
     private int currentCameraIndex = 0;
     public int CurrentCameraIndex => currentCameraIndex;
     public CameraScript[] cameraScriptArray => cameraScript;
-    private PlayerScreenScript playerScreenModalScript;
+    private PlayerScreenScript _focusedPlayer;
+    private Canvas _canvas;
+    private Camera _previousEventCamera;
+    internal CameraScript ActiveFeed => _activeFeed;
     private CameraScript _activeFeed;
     private Transform _viewer;
-    private bool _fullScreen;
     private float _nextViewerLookup;
 
-    private void Start()
+    private void Awake()
     {
-        playerScreenModalScript = FindAnyObjectByType<PlayerScreenScript>();
-        SetFullScreenCamera(false);
+        _canvas = GetComponentInParent<Canvas>(true);
+        // Keep the authored pose and lens without rendering a second camera.
+        if (cameraConsole != null)
+        {
+            cameraConsole.enabled = false;
+            if (!transform.IsChildOf(cameraConsole.transform))
+                cameraConsole.gameObject.SetActive(false);
+
+            // An inactive camera would still raycast against its own screen.
+            if (_canvas != null && _canvas.worldCamera == cameraConsole)
+                _canvas.worldCamera = null;
+        }
+
         UpdateCameraIndexText();
     }
 
     private void LateUpdate()
     {
         // The manager stays enabled while the minigame hides the monitor.
-        if (!_fullScreen && !NeedsPreview())
+        if (!NeedsPreview())
         {
             StopFeed();
             return;
@@ -69,7 +82,7 @@ public class CameraManager : MonoBehaviour
         if (canvas == null || !canvas.isActiveAndEnabled)
             return false;
 
-        if (canvas.rootCanvas.renderMode != RenderMode.WorldSpace)
+        if (_focusedPlayer != null || canvas.rootCanvas.renderMode != RenderMode.WorldSpace)
             return true;
 
         if (_viewer == null && Time.unscaledTime >= _nextViewerLookup)
@@ -98,8 +111,7 @@ public class CameraManager : MonoBehaviour
     private void OnDisable()
     {
         StopFeed();
-        if (_fullScreen)
-            SetFullScreenCamera(false);
+        ExitScreenCamera();
     }
 
     private void OnDestroy()
@@ -114,14 +126,23 @@ public class CameraManager : MonoBehaviour
         Destroy(renderTexture);
     }
 
-    public void SetFullScreenCamera(bool on)
+    internal void BeginFocus(PlayerScreenScript player, Camera playerCamera)
     {
-        _fullScreen = on;
-        if (cameraConsole == null)
+        _focusedPlayer = player;
+        if (_canvas == null)
             return;
 
-        cameraConsole.enabled = on;
-        cameraConsole.gameObject.SetActive(on);
+        _previousEventCamera = _canvas.worldCamera;
+        _canvas.worldCamera = playerCamera;
+    }
+
+    internal void EndFocus()
+    {
+        if (_canvas != null)
+            _canvas.worldCamera = _previousEventCamera;
+
+        _previousEventCamera = null;
+        _focusedPlayer = null;
     }
 
     public void NextCamera() => SwitchCamera(1);
@@ -139,33 +160,29 @@ public class CameraManager : MonoBehaviour
 
     public void ToggleScreenCamera()
     {
-        if (playerScreenModalScript != null)
-        {
-            if (PlayerScreenScript.IsCameraFullScreen)
-            {
-                playerScreenModalScript.ExitFullScreen();
-            }
-            else
-            {
-                playerScreenModalScript.InFullScreen(this);
-            }
-        }
+        if (_focusedPlayer != null)
+            ExitScreenCamera();
+        else
+            EnterScreenCamera();
     }
 
     public void ExitScreenCamera()
     {
-        if (playerScreenModalScript != null && PlayerScreenScript.IsCameraFullScreen)
-        {
-            playerScreenModalScript.ExitFullScreen();
-        }
+        if (_focusedPlayer != null)
+            _focusedPlayer.ExitFullScreen();
     }
 
     public void EnterScreenCamera()
     {
-        if (playerScreenModalScript != null && !PlayerScreenScript.IsCameraFullScreen)
-        {
-            playerScreenModalScript.InFullScreen(this);
-        }
+        if (!isActiveAndEnabled || PlayerScreenScript.IsCameraFullScreen)
+            return;
+
+        // The player can spawn or respawn after this terminal.
+        var player = FindAnyObjectByType<PlayerScreenScript>();
+        if (player != null)
+            player.InFullScreen(this);
+        else
+            Debug.LogWarning("Cannot focus terminal. No active player screen controller found.", this);
     }
 
     private void UpdateCameraIndexText()
