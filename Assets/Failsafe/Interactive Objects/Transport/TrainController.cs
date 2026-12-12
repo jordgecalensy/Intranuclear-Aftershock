@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using FMODUnity;
 using UnityEngine;
 using UnityEngine.Events;
@@ -36,6 +37,7 @@ namespace Failsafe.Transport
         [SerializeField] private UnityEvent _onDeparture = new();
         [SerializeField] private UnityEvent _onFinished = new();
 
+        private static readonly HashSet<TrainController> ActiveTrains = new();
         private WaypointMover _mover;
         private Rigidbody _body;
         private CharacterController _passenger;
@@ -69,6 +71,37 @@ namespace Failsafe.Transport
 
         public bool IsCarrying(Transform target) =>
             _passenger != null && target.IsChildOf(_passenger.transform);
+
+        public static bool IsOnTrain(CharacterController player)
+        {
+            if (player == null || ActiveTrains.Count == 0)
+                return false;
+
+            Vector3 center = player.transform.TransformPoint(player.center);
+            Vector3 scale = player.transform.lossyScale;
+            float radius = player.radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
+            foreach (TrainController train in ActiveTrains)
+            {
+                if (train._passenger == player)
+                    return true;
+
+                // At a stop the passenger can walk out or board again without being carried.
+                foreach (BoxCollider cabin in train._cabins)
+                {
+                    if (cabin == null || !cabin.enabled || !cabin.gameObject.activeInHierarchy)
+                        continue;
+
+                    if ((cabin.ClosestPoint(center) - center).sqrMagnitude <= radius * radius)
+                        return true;
+                }
+            }
+
+            // The floor extends beyond the cabin trigger at the door sill.
+            return Physics.Raycast(center, Vector3.down, out RaycastHit hit,
+                       player.height * Mathf.Abs(scale.y) * 0.5f + player.skinWidth,
+                       Physics.DefaultRaycastLayers & ~(1 << player.gameObject.layer), QueryTriggerInteraction.Ignore)
+                   && hit.rigidbody != null && hit.rigidbody.TryGetComponent<TrainController>(out _);
+        }
 
         private IEnumerator CarryPassenger(BoxCollider cabin)
         {
@@ -123,7 +156,13 @@ namespace Failsafe.Transport
             _passenger = null;
         }
 
-        private void OnDisable() => ReleasePassenger();
+        private void OnEnable() => ActiveTrains.Add(this);
+
+        private void OnDisable()
+        {
+            ActiveTrains.Remove(this);
+            ReleasePassenger();
+        }
 
         private void Awake()
         {

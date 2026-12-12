@@ -165,6 +165,10 @@ namespace Failsafe.Player
                 .As<IRunCheckpointSafetyPolicy>()
                 .AsSelf();
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            builder.RegisterEntryPoint<RunSaveDebugHotkey>(Lifetime.Scoped);
+#endif
+
             builder.RegisterEntryPoint<RunAutosaveController>(Lifetime.Scoped).AsSelf();
             builder.RegisterEntryPoint<PauseMenuPresenter>(Lifetime.Scoped)
                 .WithParameter(transform)
