@@ -138,6 +138,7 @@ namespace Failsafe.Player
             builder.RegisterComponentInHierarchy<global::CursorLock>();
 
             builder.Register<PlayerMovementController>(Lifetime.Scoped);
+            builder.Register<AcquiredPlayerPerks>(Lifetime.Scoped);
 
             builder.RegisterEntryPoint<PlayerRunSaveParticipant>(Lifetime.Singleton);
             builder.RegisterEntryPoint<PlayerRunTerminationHandler>(Lifetime.Scoped);

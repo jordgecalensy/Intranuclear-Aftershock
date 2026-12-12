@@ -33,6 +33,7 @@ namespace Failsafe.PlayerMovements
         public const int PauseMenu = 1006;
         public const int ChestOpened = 1007;
         public const int Stun = 1008;
+        public const int Implantation = 1009;
     }
 
     public class PlayerControlBlocker : MonoBehaviour

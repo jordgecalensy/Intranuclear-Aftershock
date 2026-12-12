@@ -89,7 +89,7 @@ namespace Failsafe.Player.Scripts
                 return;
             }
 
-            if (!_runs.IsBusy && !HandleInventoryEscape())
+            if (!_runs.IsBusy && !_controls.IsLockedBy(PlayerControlLockIds.Implantation) && !HandleInventoryEscape())
                 OpenPause();
         }
 

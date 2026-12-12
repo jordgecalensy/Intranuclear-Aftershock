@@ -17,6 +17,7 @@ namespace Failsafe.Scripts.EffectSystem
         [SerializeField, Min(0f)] private float _buildUpMultiplier = 1f;
 
         [SerializeField, Min(0.01f)] private float _duration = 5f;
+        [SerializeField] private bool _permanent;
 
         [Tooltip("Пусто = id этого SO. Заполняй, если несколько SO должны считаться одним баффом.")]
         [SerializeField] private string _modifierIdOverride;
@@ -66,7 +67,7 @@ namespace Failsafe.Scripts.EffectSystem
                 _statusType,
                 _durationMultiplier,
                 _buildUpMultiplier,
-                _duration,
+                _permanent ? float.PositiveInfinity : _duration,
                 _unique,
                 _log);
         }

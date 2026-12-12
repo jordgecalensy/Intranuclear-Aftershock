@@ -31,7 +31,8 @@ public class CursorLock : MonoBehaviour
         // Opening/closing keeps the cursor locked, but must not send clicks
         // through the inventory transition to world-space UI under the crosshair.
         if (_controlBlocker != null &&
-            _controlBlocker.IsLockedBy(PlayerControlLockIds.InventoryOpened))
+            (_controlBlocker.IsLockedBy(PlayerControlLockIds.InventoryOpened) ||
+             _controlBlocker.IsLockedBy(PlayerControlLockIds.Implantation)))
         {
             ClearVirtualHover();
             return;
