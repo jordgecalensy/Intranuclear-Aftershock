@@ -110,6 +110,15 @@ namespace Failsafe.Player.Scripts
                     "the player is dead");
             }
 
+            // The train starts off the map. A normal checkpoint cannot restore its moving floor.
+            if (_playerView.GetComponentInParent<Failsafe.Transport.TrainController>() != null ||
+                _playerView.GetComponentInParent<Failsafe.PlayerMovements.PlayerControlBlocker>()
+                    ?.IsLockedBy(Failsafe.PlayerMovements.PlayerControlLockIds.TrainRide) == true)
+            {
+                return RunCheckpointSafetyDecision.Blocked(
+                    RunCheckpointBlockReason.TrainRide, "the player is riding the train");
+            }
+
             float groundedSeconds =
                 _gameConfig.CheckpointGroundedSeconds;
 

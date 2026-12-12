@@ -89,6 +89,7 @@ namespace Failsafe.Player
                 .AsSelf();
 
             builder.Register<FlatDamageProvider>(Lifetime.Scoped)
+                .WithParameter(gameObject)
                 .As<IDamageProvider>();
 
             builder.Register<DamageInfoProvider>(Lifetime.Scoped)

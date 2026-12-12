@@ -129,6 +129,11 @@ public class ItemDamageComponent : MonoBehaviour
         if (sourceCollider == null || ownHitCollider == null)
             return;
 
+        // A passenger shares the motion of the platform carrying it. Its world speed is not an impact.
+        if (sourceRigidbody != null && (transform.IsChildOf(sourceRigidbody.transform) ||
+            (sourceRigidbody.TryGetComponent(out Failsafe.Transport.TrainController train) && train.IsCarrying(transform))))
+            return;
+
         if (sourceRigidbody != null && _physicsInteraction != null && _physicsInteraction.IsDragging &&
             sourceRigidbody.gameObject == _physicsInteraction.CarryingObject)
             return;

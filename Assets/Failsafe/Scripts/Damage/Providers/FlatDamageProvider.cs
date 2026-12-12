@@ -8,20 +8,19 @@ namespace Failsafe.Scripts.Damage.Providers
     public class FlatDamageProvider : IDamageProvider<FlatDamage>
     {
         private readonly IHealth health;
-        private readonly CharacterController _player;
+        private readonly GameObject _target;
 
-        public FlatDamageProvider(IHealth health, CharacterController player)
+        public FlatDamageProvider(IHealth health, GameObject target)
         {
             this.health = health;
-            _player = player;
+            _target = target;
         }
         
         public void Provide(FlatDamage damage)
         {
             if (health.IsDead)
                 return;
-            DamageResistanceComponent resistance = _player != null
-                ? DamageResistanceUtility.ResolveResistanceComponent(_player.gameObject) : null;
+            DamageResistanceComponent resistance = DamageResistanceUtility.ResolveResistanceComponent(_target);
             float multiplier = resistance != null ? resistance.GetDamageMultiplier(DamageType.Physical) : 1f;
             health.AddHealth(-Mathf.Max(0f, damage.DamageAmount) * multiplier);
         }

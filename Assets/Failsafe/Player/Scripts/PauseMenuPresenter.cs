@@ -89,7 +89,8 @@ namespace Failsafe.Player.Scripts
                 return;
             }
 
-            if (!_runs.IsBusy && !_controls.IsLockedBy(PlayerControlLockIds.Implantation) && !HandleInventoryEscape())
+            if (!_runs.IsBusy && !_controls.IsLockedBy(PlayerControlLockIds.Implantation) &&
+                !_controls.IsLockedBy(PlayerControlLockIds.TrainRide) && !HandleInventoryEscape())
                 OpenPause();
         }
 
