@@ -9,6 +9,7 @@ public class TMPTextBlockHeightProxy : MonoBehaviour
     [SerializeField] private RectTransform _paddingSource; // опционально, если хочешь учитывать паддинги
 
     private LayoutElement _le;
+    private bool _heightDirty;
 
     private void Awake()
     {
@@ -16,18 +17,29 @@ public class TMPTextBlockHeightProxy : MonoBehaviour
         if (_text == null) _text = GetComponentInChildren<TMP_Text>(true);
     }
 
-    private void LateUpdate()
+    private void OnEnable()
     {
         if (_text == null) return;
 
-        // заставляем TMP обновить свои размеры
-        _text.ForceMeshUpdate();
+        _text.RegisterDirtyLayoutCallback(MarkHeightDirty);
+        _heightDirty = true;
+    }
 
-        // PreferredHeight берём через LayoutUtility (самый стабильный способ)
-        var textRT = _text.rectTransform;
-        float preferred = LayoutUtility.GetPreferredHeight(textRT);
+    private void OnDisable()
+    {
+        if (_text != null)
+            _text.UnregisterDirtyLayoutCallback(MarkHeightDirty);
+    }
 
-        // На всякий случай: если TMP почему-то отдаёт 0, берём bounds
+    private void MarkHeightDirty() => _heightDirty = true;
+
+    private void LateUpdate()
+    {
+        if (!_heightDirty || _text == null) return;
+        _heightDirty = false;
+
+        // Measure once after layout changes, without regenerating the text mesh.
+        float preferred = LayoutUtility.GetPreferredHeight(_text.rectTransform);
         if (preferred <= 0.001f)
             preferred = _text.preferredHeight;
 

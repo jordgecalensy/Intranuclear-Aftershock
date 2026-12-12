@@ -19,13 +19,16 @@ public class CameraScript : MonoBehaviour
 
     public void SetCameraActive(RenderTexture renderTexture)
     {
-        _camera.gameObject.SetActive(true);
         _camera.targetTexture = renderTexture;
+        _camera.gameObject.SetActive(true);
     }
 
     public void SetCameraInactive()
     {
+        if (_camera == null) return;
+
         _camera.gameObject.SetActive(false);
+        _camera.targetTexture = null;
     }
 
     public void RotateCamera(float horizontalInput, float verticalInput)
