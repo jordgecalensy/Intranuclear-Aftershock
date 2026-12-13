@@ -3,6 +3,7 @@ using UnityEngine.UI;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
+using FMODUnity;
 
 namespace Failsafe.Player.UI
 {
@@ -61,6 +62,15 @@ namespace Failsafe.Player.UI
         private float _lastAwareness;
         private Coroutine _blinkCoroutine;
 
+        [Header("Dialogues")]
+        [SerializeField] private TMP_Text _dialogueName;
+        [SerializeField] private Image _dialogueImage;
+        [SerializeField] private StudioEventEmitter _emitter;
+
+        private void Awake()
+        {
+            ClearDialogue();
+        }
         private void Update()
         {
             // Плавное изменение масштаба RectTransform
@@ -465,6 +475,42 @@ namespace Failsafe.Player.UI
             {
                 LayoutRebuilder.MarkLayoutForRebuild(parent);
             }
+        }
+
+        public void ShowDialogueUI(DialogueBundle bundle)
+        {
+            if (!_emitter.IsPlaying())
+            {
+                string curatorName = bundle.Curator.ToString().Replace("_", " ");
+                string imagePath = "Curators/" + bundle.Curator.ToString() + "/" + bundle.Emotion.ToString();
+                Sprite image = Resources.Load<Sprite>(imagePath);
+                _emitter.EventReference = bundle.VoiceLine;
+                _emitter.Play();
+                _emitter.EventDescription.getLength(out int duration_ms);
+                float duration = duration_ms / 1000f;
+                StartCoroutine(DialogueCoroutine(curatorName, image, duration));
+            }
+            else
+            {
+                Debug.Log("Диалог уже проигрывается");
+            }
+        }
+
+        private IEnumerator DialogueCoroutine(string name, Sprite image, float duration)
+        {
+            _dialogueName.text = name;
+            _dialogueImage.sprite = image;
+            _dialogueImage.color = Color.white;
+            yield return new WaitForSeconds(duration);
+
+            ClearDialogue();
+        }
+
+        private void ClearDialogue()
+        {
+            _dialogueName.text = null;
+            _dialogueImage.color = Color.clear;
+            _dialogueImage.sprite = null;
         }
 
         // Оставлено для совместимости со старой односегментной разметкой.
