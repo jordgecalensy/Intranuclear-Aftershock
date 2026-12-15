@@ -89,6 +89,7 @@ namespace Failsafe.Player
                 .AsSelf();
 
             builder.Register<FlatDamageProvider>(Lifetime.Scoped)
+                .WithParameter(gameObject)
                 .As<IDamageProvider>();
 
             builder.Register<DamageInfoProvider>(Lifetime.Scoped)
@@ -138,6 +139,7 @@ namespace Failsafe.Player
             builder.RegisterComponentInHierarchy<global::CursorLock>();
 
             builder.Register<PlayerMovementController>(Lifetime.Scoped);
+            builder.Register<AcquiredPlayerPerks>(Lifetime.Scoped);
 
             builder.RegisterEntryPoint<PlayerRunSaveParticipant>(Lifetime.Singleton);
             builder.RegisterEntryPoint<PlayerRunTerminationHandler>(Lifetime.Scoped);
@@ -162,6 +164,10 @@ namespace Failsafe.Player
             builder.RegisterEntryPoint<PlayerRunCheckpointSafetyPolicy>(Lifetime.Scoped)
                 .As<IRunCheckpointSafetyPolicy>()
                 .AsSelf();
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            builder.RegisterEntryPoint<RunSaveDebugHotkey>(Lifetime.Scoped);
+#endif
 
             builder.RegisterEntryPoint<RunAutosaveController>(Lifetime.Scoped).AsSelf();
             builder.RegisterEntryPoint<PauseMenuPresenter>(Lifetime.Scoped)

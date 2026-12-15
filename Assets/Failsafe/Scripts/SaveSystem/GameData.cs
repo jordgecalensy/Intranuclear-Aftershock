@@ -200,10 +200,14 @@ namespace Failsafe.Scripts.SaveSystem
         public float stamina;
         public Vector3 position;
         public Quaternion rotation = Quaternion.identity;
+        public List<string> acquiredPerkIds = new List<string>();
 
         public PlayerStateData DeepCopy()
         {
-            return (PlayerStateData)MemberwiseClone();
+            var copy = (PlayerStateData)MemberwiseClone();
+            copy.acquiredPerkIds = acquiredPerkIds == null
+                ? new List<string>() : new List<string>(acquiredPerkIds);
+            return copy;
         }
     }
 
