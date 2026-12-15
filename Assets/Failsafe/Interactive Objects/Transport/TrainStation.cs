@@ -17,7 +17,7 @@ namespace Failsafe.Transport
         [SerializeField] private string _stationId;
         [SerializeField] private TrainController _train;
         [SerializeField] private Transform[] _exitRoute;
-        [SerializeField] private bool _startOnBoard;
+        [SerializeField] private bool _callOnStart;
         [SerializeField] private Vector3 _returnSpawn = new(0f, 0.06f, 0f);
         [SerializeField] private UnityEvent _onRideCompleted = new();
 
@@ -47,51 +47,24 @@ namespace Failsafe.Transport
 
         private void Start()
         {
-            // A transfer across scenes handles its own spawn after restoring the passenger.
-            if (!_startOnBoard || FindAnyObjectByType<TrainRideTransition>() != null)
+            // A returning passenger starts the train through TrainRideTransition.
+            if (!_callOnStart || FindAnyObjectByType<TrainRideTransition>() != null)
                 return;
 
             var scope = LifetimeScope.Find<PlayerLifetimeScope>(gameObject.scene);
             if (scope == null || scope.Container == null)
             {
-                Debug.LogError("Cannot start the train ride without the scene player.", this);
+                Debug.LogError("Cannot check save restoration without the scene player scope.", this);
                 return;
             }
 
             if (scope.Container.Resolve<IRunSaveService>().IsRestoring)
                 return;
 
-            var player = scope.Container.Resolve<PlayerView>().CharacterController;
-            TrainController train = PrepareReturn(out Pose spawn);
-            if (player == null || !player.enabled || !train.isActiveAndEnabled)
-            {
-                Debug.LogError("The starting train and player controller must be active.", this);
-                return;
-            }
-
-            var original = new Pose(player.transform.position, player.transform.rotation);
-            PlacePlayer(player, spawn);
-            if (!train.BoardPassenger(player))
-            {
-                PlacePlayer(player, original);
-                Debug.LogError("Starting position is outside the train cabin.", this);
-                return;
-            }
-
-            train.Arrive();
-            if (train.State != TrainController.Phase.Arriving)
-            {
-                train.ReleasePassenger();
-                PlacePlayer(player, original);
+            _train.gameObject.SetActive(true);
+            _train.Arrive();
+            if (_train.State != TrainController.Phase.Arriving)
                 Debug.LogError("Starting train could not move to its platform.", this);
-            }
-        }
-
-        private static void PlacePlayer(CharacterController player, Pose pose)
-        {
-            player.enabled = false;
-            player.transform.SetPositionAndRotation(pose.position, pose.rotation);
-            player.enabled = true;
         }
 
         private void OnDisable()
