@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<objects serializationModel="Studio.02.03.00">
+	<object class="MixerGroup" id="{c3700ed3-c7bd-44e0-8948-ce797425895a}">
+		<property name="name">
+			<value>Voice</value>
+		</property>
+		<relationship name="effectChain">
+			<destination>{320ed185-0a5c-49a0-a078-3170a634806a}</destination>
+		</relationship>
+		<relationship name="panner">
+			<destination>{4ec9b8e6-caff-483c-98ec-1f52fa376495}</destination>
+		</relationship>
+		<relationship name="output">
+			<destination>{38249ee9-d82a-4b40-a423-c507973bef92}</destination>
+		</relationship>
+	</object>
+	<object class="MixerBusEffectChain" id="{320ed185-0a5c-49a0-a078-3170a634806a}">
+		<relationship name="effects">
+			<destination>{0bbd4e86-c85f-447e-83b6-515dc9f339a5}</destination>
+			<destination>{0847c69f-8a1a-48d5-97fc-fefa4a03363c}</destination>
+			<destination>{1db2037a-83b6-4ef6-ba27-d944f10911af}</destination>
+			<destination>{f22ab7b3-d6e3-4339-ad53-ce88b9096b81}</destination>
+			<destination>{4c8dc79b-9f70-4962-b3c8-57384d297373}</destination>
+			<destination>{e3bd6d76-af22-4015-b5c3-adadeaa09b14}</destination>
+			<destination>{909e76e1-cb2d-4f04-b81b-c7b9d8d85556}</destination>
+		</relationship>
+	</object>
+	<object class="MixerBusPanner" id="{4ec9b8e6-caff-483c-98ec-1f52fa376495}" />
+	<object class="DistortionEffect" id="{0bbd4e86-c85f-447e-83b6-515dc9f339a5}">
+		<property name="level">
+			<value>0.604999959</value>
+		</property>
+	</object>
+	<object class="ConvolutionReverbEffect" id="{0847c69f-8a1a-48d5-97fc-fefa4a03363c}">
+		<property name="endFrame">
+			<value>1345</value>
+		</property>
+		<relationship name="referenceableData">
+			<destination>{3b7b8931-0c82-4ab9-985c-808250444d70}</destination>
+		</relationship>
+	</object>
+	<object class="ChannelMixEffect" id="{1db2037a-83b6-4ef6-ba27-d944f10911af}">
+		<property name="outputGrouping">
+			<value>1</value>
+		</property>
+	</object>
+	<object class="HighpassEffect" id="{f22ab7b3-d6e3-4339-ad53-ce88b9096b81}">
+		<property name="cutoff">
+			<value>1500</value>
+		</property>
+	</object>
+	<object class="MultibandEqEffect" id="{4c8dc79b-9f70-4962-b3c8-57384d297373}">
+		<property name="filterTypeA">
+			<value>9</value>
+		</property>
+		<property name="filterTypeB">
+			<value>8</value>
+		</property>
+		<property name="frequencyA">
+			<value>486.13089</value>
+		</property>
+		<property name="frequencyB">
+			<value>5489.62793</value>
+		</property>
+		<property name="qualityA">
+			<value>0.850000024</value>
+		</property>
+		<property name="gainA">
+			<value>9.82758522</value>
+		</property>
+		<property name="gainB">
+			<value>2.58620739</value>
+		</property>
+	</object>
+	<object class="MixerBusFader" id="{e3bd6d76-af22-4015-b5c3-adadeaa09b14}" />
+	<object class="CompressorEffect" id="{909e76e1-cb2d-4f04-b81b-c7b9d8d85556}">
+		<property name="threshold">
+			<value>-21</value>
+		</property>
+		<property name="ratio">
+			<value>4.0999999</value>
+		</property>
+		<property name="attackTime">
+			<value>0.100000001</value>
+		</property>
+		<property name="releaseTime">
+			<value>62</value>
+		</property>
+		<property name="gain">
+			<value>5</value>
+		</property>
+	</object>
+</objects>
