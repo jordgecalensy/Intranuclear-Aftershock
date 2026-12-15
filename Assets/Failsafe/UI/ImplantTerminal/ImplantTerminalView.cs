@@ -68,7 +68,7 @@ namespace Failsafe.UI.Terminal
             _message.text = _station == null ? "" : _station.Installed
                 ? "Процедура завершена. Повторная установка недоступна."
                 : _station.SelectedPerk != null ? "Ложитесь на кровать для проведения имплантации."
-                : choosing ? "Можно установить только один имплант. Выбор окончательный."
+                : choosing ? ""
                 : "Медицинская система готова к работе.";
         }
     }
