@@ -41,10 +41,6 @@ namespace Failsafe.GameSceneServices
             builder.RegisterEntryPoint<WorldRunSaveParticipant>(Lifetime.Singleton);
             builder.RegisterEntryPoint<EnemyRunSaveParticipant>(Lifetime.Singleton);
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            builder.RegisterEntryPoint<RunSaveDebugHotkey>(Lifetime.Scoped);
-#endif
-
             builder.RegisterInstance(_statusReactionProfile);
 
             GameplayEffectCatalog gameplayEffectCatalog =

@@ -10,23 +10,20 @@ namespace Failsafe.Scripts.SaveSystem
 
         public int Count => _participants.Count;
 
-        public bool IsRegistered(string participantId)
+        public bool IsRegistered(string participantId) => Find(participantId) != null;
+
+        public IRunSaveParticipant Find(string participantId)
         {
             if (string.IsNullOrWhiteSpace(participantId))
-                return false;
+                return null;
 
             for (int i = 0; i < _participants.Count; i++)
             {
-                if (string.Equals(
-                        _participants[i].ParticipantId,
-                        participantId,
-                        StringComparison.Ordinal))
-                {
-                    return true;
-                }
+                if (string.Equals(_participants[i].ParticipantId, participantId, StringComparison.Ordinal))
+                    return _participants[i];
             }
 
-            return false;
+            return null;
         }
 
         public IDisposable Register(IRunSaveParticipant participant)
