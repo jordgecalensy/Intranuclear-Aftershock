@@ -8,7 +8,8 @@ namespace Failsafe.Scripts.SaveSystem
         RestoreInProgress,
         Combat,
         DamageOverTime,
-        CarryingObject
+        CarryingObject,
+        TrainRide
     }
 
     public readonly struct RunCheckpointSafetyDecision

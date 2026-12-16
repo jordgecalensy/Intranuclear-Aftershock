@@ -4,6 +4,7 @@ using Failsafe.Player.Model;
 using Failsafe.Player.View;
 using Failsafe.PlayerMovements.Controllers;
 using Failsafe.Scripts.Health;
+using Failsafe.Scripts.EffectSystem;
 using Failsafe.Scripts.SaveSystem;
 using UnityEngine;
 using VContainer.Unity;
@@ -22,6 +23,7 @@ namespace Failsafe.Player.Scripts
         private readonly PlayerView _playerView;
         private readonly PlayerMovementController _movementController;
         private readonly RunSaveParticipantRegistry _participantRegistry;
+        private readonly AcquiredPlayerPerks _acquiredPerks;
 
         private IDisposable _registration;
 
@@ -33,13 +35,15 @@ namespace Failsafe.Player.Scripts
             IRestorableStamina stamina,
             PlayerView playerView,
             PlayerMovementController movementController,
-            RunSaveParticipantRegistry participantRegistry)
+            RunSaveParticipantRegistry participantRegistry,
+            AcquiredPlayerPerks acquiredPerks)
         {
             _health = health ?? throw new ArgumentNullException(nameof(health));
             _stamina = stamina ?? throw new ArgumentNullException(nameof(stamina));
             _playerView = playerView ?? throw new ArgumentNullException(nameof(playerView));
             _movementController = movementController ?? throw new ArgumentNullException(nameof(movementController));
             _participantRegistry = participantRegistry ?? throw new ArgumentNullException(nameof(participantRegistry));
+            _acquiredPerks = acquiredPerks ?? throw new ArgumentNullException(nameof(acquiredPerks));
         }
 
         public void Initialize()
@@ -72,7 +76,8 @@ namespace Failsafe.Player.Scripts
                 health = _health.CurrentHealth,
                 stamina = _stamina.CurrentStamina,
                 position = playerTransform.position,
-                rotation = playerTransform.rotation
+                rotation = playerTransform.rotation,
+                acquiredPerkIds = _acquiredPerks.CaptureIds()
             };
         }
 
@@ -89,6 +94,7 @@ namespace Failsafe.Player.Scripts
                 return UniTask.CompletedTask;
 
             ValidateState(state);
+            _acquiredPerks.Restore(state.acquiredPerkIds);
             RestoreTransform(state.position, NormalizeRotation(state.rotation));
 
             _movementController.ResetTransientState();

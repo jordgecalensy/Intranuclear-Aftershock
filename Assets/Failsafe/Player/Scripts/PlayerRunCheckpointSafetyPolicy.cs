@@ -110,6 +110,15 @@ namespace Failsafe.Player.Scripts
                     "the player is dead");
             }
 
+            // A checkpoint restores world coordinates but cannot restore the moving floor.
+            if (Failsafe.Transport.TrainController.IsOnTrain(_playerView.CharacterController) ||
+                _playerView.GetComponentInParent<Failsafe.PlayerMovements.PlayerControlBlocker>()
+                    ?.IsLockedBy(Failsafe.PlayerMovements.PlayerControlLockIds.TrainRide) == true)
+            {
+                return RunCheckpointSafetyDecision.Blocked(
+                    RunCheckpointBlockReason.TrainRide, "the player is riding the train");
+            }
+
             float groundedSeconds =
                 _gameConfig.CheckpointGroundedSeconds;
 

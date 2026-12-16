@@ -40,6 +40,7 @@ namespace Failsafe.Enemies
                     new ModifiableField<float>(_enemyParameters.enemyHealth));
 
             builder.Register<FlatDamageProvider>(Lifetime.Scoped)
+                .WithParameter(gameObject)
                 .As<IDamageProvider>();
 
             builder.Register<DamageInfoProvider>(Lifetime.Scoped)

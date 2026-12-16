@@ -8,12 +8,14 @@ namespace Failsafe.Scripts.SaveSystem
     public sealed class RunSaveDebugHotkey : ITickable
     {
         private readonly IRunSaveService _runSaveService;
+        private readonly IRunCheckpointSafetyPolicy _safetyPolicy;
 
-        public RunSaveDebugHotkey(IRunSaveService runSaveService)
+        public RunSaveDebugHotkey(IRunSaveService runSaveService, IRunCheckpointSafetyPolicy safetyPolicy)
         {
             _runSaveService =
                 runSaveService ??
                 throw new ArgumentNullException(nameof(runSaveService));
+            _safetyPolicy = safetyPolicy ?? throw new ArgumentNullException(nameof(safetyPolicy));
         }
 
         public void Tick()
@@ -33,6 +35,13 @@ namespace Failsafe.Scripts.SaveSystem
                 RunSaveLog.Warning(
                     RunSaveLog.DebugTools,
                     "F5 checkpoint was ignored because there is no active run.");
+                return;
+            }
+
+            // F5 can bypass gameplay restrictions, but a train position cannot be restored.
+            if (_safetyPolicy.Evaluate().Reason == RunCheckpointBlockReason.TrainRide)
+            {
+                RunSaveLog.Warning(RunSaveLog.DebugTools, "F5 checkpoint skipped while aboard a train.");
                 return;
             }
 
