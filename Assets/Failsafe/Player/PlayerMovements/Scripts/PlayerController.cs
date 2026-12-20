@@ -214,6 +214,7 @@ namespace Failsafe.PlayerMovements
             Func<bool> jumpStatePrecondition = () => _inputHandler.JumpTriggered && !_stamina.IsEmpty && _movementController.IsGroundedFor(0.1f);
             Func<bool> slantStatePrecondition = () => _inputHandler.SlantLeftTrigger || _inputHandler.SlantRightTrigger;
 
+            standingState.AddTransition(fallState, () => _movementController.IsFalling);
             standingState.AddTransition(walkState, () => !_inputHandler.MovementInput.Equals(Vector2.zero));
             standingState.AddTransition(slantState, () => slantStatePrecondition());
             standingState.AddTransition(blockState, () => PlayerScreenScript.IsCameraFullScreen);

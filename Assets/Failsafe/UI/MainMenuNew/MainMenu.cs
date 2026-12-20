@@ -4,11 +4,13 @@ using Cysharp.Threading.Tasks;
 using Failsafe.Music;
 using Failsafe.Scripts.SaveSystem;
 using Failsafe.UI.MainMenuNew;
+using Failsafe.UI.Terminal;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Utilities;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.Video;
 using VContainer;
@@ -44,6 +46,7 @@ public class MainMenu : MonoBehaviour
     [SerializeField] private Texture2D _logo;
     [SerializeField] private Texture2D _scanlines;
     [SerializeField] private LoadingTipPool _loadingTips;
+    [SerializeField, Min(0f)] private float _gameplayFadeSeconds = 0.65f;
 
     private static bool _titleDismissed;
     private IRunSessionCoordinator _runs;
@@ -298,12 +301,41 @@ public class MainMenu : MonoBehaviour
             _current = Screen.Loading;
         }
 
-        RunSaveOperationResult result = resume
-            ? await _runs.ContinueRunAsync()
-            : await _runs.StartNewRunAsync();
+        // Cover the new scene before its first render, keeping the loading panel visible until then.
+        float duration = _gameplayFadeSeconds;
+        ScreenFadeView fade = null;
+        void CoverScene(Scene scene, LoadSceneMode mode)
+        {
+            if (mode != LoadSceneMode.Single)
+                return;
 
-        if (result.Succeeded)
-            return;
+            SceneManager.sceneLoaded -= CoverScene;
+            if (duration > 0f)
+                fade = ScreenFadeView.Create(1f);
+        }
+
+        RunSaveOperationResult result;
+        SceneManager.sceneLoaded += CoverScene;
+        try
+        {
+            result = resume
+                ? await _runs.ContinueRunAsync()
+                : await _runs.StartNewRunAsync();
+
+            if (result.Succeeded)
+            {
+                await UniTask.NextFrame();
+                if (fade != null)
+                    await fade.FadeTo(0f, duration).ToUniTask(cancellationToken: fade.destroyCancellationToken);
+                return;
+            }
+        }
+        finally
+        {
+            SceneManager.sceneLoaded -= CoverScene;
+            if (fade != null)
+                Destroy(fade.gameObject);
+        }
 
         RunSaveLog.Error(RunSaveLog.Menu, result.Error);
         if (this != null)
