@@ -1,6 +1,7 @@
 ﻿using Failsafe.UI.Curator;
 using UnityEngine;
 
+[RequireComponent(typeof(BoxCollider))]
 public class SimpleDialogueTrigger : MonoBehaviour
 {
     private CuratorDialogueTrigger _curatorDialogueTrigger;
@@ -14,6 +15,6 @@ public class SimpleDialogueTrigger : MonoBehaviour
     {
         if (other.tag != "Player") return;
         _curatorDialogueTrigger.Play();
-        gameObject.GetComponent<SimpleDialogueTrigger>().enabled = false;
+        gameObject.GetComponent<Collider>().enabled = false;
     }
 }
