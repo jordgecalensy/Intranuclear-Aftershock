@@ -138,6 +138,11 @@ namespace Failsafe.Player
             builder.RegisterComponentInHierarchy<PlayerControlBlocker>();
             builder.RegisterComponentInHierarchy<global::CursorLock>();
 
+            var screen = GetComponentInChildren<PlayerScreenScript>(true);
+            if (screen == null)
+                screen = gameObject.AddComponent<PlayerScreenScript>();
+            builder.RegisterComponent(screen);
+
             builder.Register<PlayerMovementController>(Lifetime.Scoped);
             builder.Register<AcquiredPlayerPerks>(Lifetime.Scoped);
 

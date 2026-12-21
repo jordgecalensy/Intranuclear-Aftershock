@@ -1,102 +1,129 @@
-using TMPro;
+using Failsafe.Player.View;
+using Failsafe.PlayerMovements;
+using Failsafe.Scripts.Health;
 using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine.InputSystem;
 using VContainer;
 
-/// <summary>
-/// Скрипт для управления экраном игрока при просмотре консоли.
-/// </summary>
 public class PlayerScreenScript : MonoBehaviour
 {
-    public static bool IsCameraFullScreen { get; private set; }
+    private static PlayerScreenScript _active;
+    public static bool IsCameraFullScreen => _active != null;
+
     [SerializeField] private Camera PlayerCamera;
     private CameraManager _cameraManager;
-    private bool use = false;
-    private bool zoom = false;
-    private Vector2 movement = Vector2.zero;
+    private PlayerFocusSession _focus;
+    private InputHandler _inputHandler;
+    private IHealth _health;
+    private float _savedFieldOfView;
 
-    [Inject] private InputHandler _inputHandler;
-
-    private void Update()
+    [Inject]
+    private void Construct(Camera camera, InputHandler input, IHealth health,
+        PlayerControlBlocker controls, PlayerCameraPoseOverride pose, CursorLock cursor)
     {
-        // use = _inputHandler.UseTrigger.IsPressed;
-        zoom = _inputHandler.ZoomTriggered;
-        movement = _inputHandler.MovementInput;
-
-        if (IsCameraFullScreen)
-        {
-            if (zoom)
-            {
-                ZoomCamera(true);
-            }
-            else
-            {
-                ZoomCamera(false);
-            }
-            if (movement != Vector2.zero)
-            {
-                RotateCameraHorizontal(movement.x);
-                RotateCameraVertical(movement.y);
-            }
-        }
-
-        // if (use && IsCameraFullScreen)
-        // {
-        //     ExitFullScreen();
-        // }
+        PlayerCamera = camera;
+        _inputHandler = input;
+        _health = health;
+        _focus ??= new PlayerFocusSession(controls, pose, cursor, PlayerControlLockIds.TerminalOpened);
     }
 
     public void InFullScreen(CameraManager cameraManager)
     {
+        if (IsCameraFullScreen || !isActiveAndEnabled || cameraManager == null ||
+            !cameraManager.isActiveAndEnabled)
+            return;
+
+        Camera anchor = cameraManager.CameraConsole;
+        if (_focus == null || PlayerCamera == null || anchor == null)
+        {
+            Debug.LogWarning("Cannot focus terminal. Check the player scope and console camera.", cameraManager);
+            return;
+        }
+
+        if (_health.IsDead)
+            return;
+
+        if (!_focus.TryOpen(cameraManager, anchor.transform, out string error))
+        {
+            Debug.LogWarning(error, cameraManager);
+            return;
+        }
+
+        _active = this;
         _cameraManager = cameraManager;
-        cameraManager.SetFullScreenCamera(true);
-        Cursor.visible = true;
-        Cursor.lockState = CursorLockMode.None;
-        IsCameraFullScreen = true;
+        _savedFieldOfView = PlayerCamera.fieldOfView;
+        PlayerCamera.fieldOfView = anchor.fieldOfView;
+        cameraManager.BeginFocus(this, PlayerCamera);
     }
+
+    private void Update()
+    {
+        if (_active != this)
+            return;
+
+        if (_cameraManager == null || _cameraManager.CameraConsole == null ||
+            PlayerCamera == null || _health.IsDead || Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+        {
+            ExitFullScreen();
+            return;
+        }
+
+        CameraScript feed = _cameraManager.ActiveFeed;
+        if (feed == null)
+            return;
+
+        feed.zoomCamera(_inputHandler.ZoomTriggered);
+        Vector2 movement = _inputHandler.MovementInput;
+        if (movement != Vector2.zero)
+            feed.RotateCamera(movement.x, movement.y);
+    }
+
+    private void OnDisable() => ExitFullScreen();
 
     public void ExitFullScreen()
     {
+        if (!ReferenceEquals(_active, this))
+            return;
+
+        _active = null;
         if (_cameraManager != null)
-        {
-            _cameraManager.SetFullScreenCamera(false);
-        }
-        Cursor.visible = false;
-        Cursor.lockState = CursorLockMode.Locked;
-        IsCameraFullScreen = false;
+            _cameraManager.EndFocus();
+
+        if (PlayerCamera != null)
+            PlayerCamera.fieldOfView = _savedFieldOfView;
+
+        _focus.TryClose(_cameraManager, out _);
+        _cameraManager = null;
     }
 
+    // Existing console UnityEvents use these methods.
     public void RotateCameraHorizontal(float horizontalInput)
     {
-        if (_cameraManager.cameraScriptArray != null)
-        {
-            _cameraManager.cameraScriptArray[_cameraManager.CurrentCameraIndex].RotateCamera(horizontalInput, 0f);
-        }
+        if (_cameraManager != null && _cameraManager.ActiveFeed != null)
+            _cameraManager.ActiveFeed.RotateCamera(horizontalInput, 0f);
     }
 
     public void RotateCameraVertical(float verticalInput)
     {
-        if (_cameraManager.cameraScriptArray != null)
-        {
-            _cameraManager.cameraScriptArray[_cameraManager.CurrentCameraIndex].RotateCamera(0f, verticalInput);
-        }
+        if (_cameraManager != null && _cameraManager.ActiveFeed != null)
+            _cameraManager.ActiveFeed.RotateCamera(0f, verticalInput);
     }
 
     public void NextCamera()
     {
-        _cameraManager.NextCamera();
+        if (_cameraManager != null)
+            _cameraManager.NextCamera();
     }
 
     public void PreviousCamera()
     {
-        _cameraManager.PreviousCamera();
+        if (_cameraManager != null)
+            _cameraManager.PreviousCamera();
     }
 
     public void ZoomCamera(bool zoomIn)
     {
-        if (_cameraManager.cameraScriptArray != null)
-        {
-            _cameraManager.cameraScriptArray[_cameraManager.CurrentCameraIndex].zoomCamera(zoomIn);
-        }
+        if (_cameraManager != null && _cameraManager.ActiveFeed != null)
+            _cameraManager.ActiveFeed.zoomCamera(zoomIn);
     }
 }

@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.UI;
 using System.Collections;
 using System.Collections.Generic;
@@ -511,6 +511,7 @@ namespace Failsafe.Player.UI
             _dialogueName.text = null;
             _dialogueImage.color = Color.clear;
             _dialogueImage.sprite = null;
+            _emitter.Stop(); // для того чтобы проигрывать другие диалоги после первого проигранного
         }
 
         // Оставлено для совместимости со старой односегментной разметкой.

@@ -66,35 +66,29 @@ namespace Failsafe.Scripts.Damage
     {
         public static bool TryResolve(EffectContext context, out DamageTarget target)
         {
-            target = default;
-
-            if (context.HitCollider == null)
-                return false;
-
-            return TryResolve(context.HitCollider, out target);
+            return TryResolve(context.HitCollider, context.RestrictDamageToContact, out target);
         }
 
         public static bool TryResolve(Collider collider, out DamageTarget target)
         {
-            target = default;
+            return TryResolve(collider, false, out target);
+        }
 
+        private static bool TryResolve(Collider collider, bool restrictToContact, out DamageTarget target)
+        {
+            target = default;
             if (collider == null)
                 return false;
 
-            if (TryResolveHealthFromScope(collider, out target))
-                return true;
-
-            if (TryResolveDamageable(collider, out target))
-                return true;
-
-            return false;
+            // A level root can contain unrelated targets and thousands of static colliders.
+            LifetimeScope scope = FindClosestScope(collider, restrictToContact);
+            return TryResolveHealthFromScope(collider, scope, out target) ||
+                   TryResolveDamageable(collider, restrictToContact, out target);
         }
 
-        private static bool TryResolveHealthFromScope(Collider collider, out DamageTarget target)
+        private static bool TryResolveHealthFromScope(Collider collider, LifetimeScope scope, out DamageTarget target)
         {
             target = default;
-
-            LifetimeScope scope = FindClosestScope(collider);
 
             if (scope == null || scope.Container == null)
                 return false;
@@ -120,7 +114,7 @@ namespace Failsafe.Scripts.Damage
             }
         }
 
-        private static bool TryResolveDamageable(Collider collider, out DamageTarget target)
+        private static bool TryResolveDamageable(Collider collider, bool restrictToContact, out DamageTarget target)
         {
             target = default;
 
@@ -129,7 +123,7 @@ namespace Failsafe.Scripts.Damage
             if (damageable == null && collider.attachedRigidbody != null)
                 damageable = collider.attachedRigidbody.GetComponentInChildren<IDamageable>();
 
-            if (damageable == null)
+            if (damageable == null && !restrictToContact)
                 damageable = collider.transform.root.GetComponentInChildren<IDamageable>();
 
             if (damageable == null)
@@ -143,20 +137,23 @@ namespace Failsafe.Scripts.Damage
             return true;
         }
 
-        private static LifetimeScope FindClosestScope(Collider collider)
+        private static LifetimeScope FindClosestScope(Collider collider, bool restrictToContact)
         {
             LifetimeScope scope = collider.GetComponentInParent<LifetimeScope>();
 
             if (scope != null)
                 return scope;
 
-            if (collider.attachedRigidbody != null)
+            Rigidbody body = collider.attachedRigidbody;
+            if (body != null)
             {
-                scope = collider.attachedRigidbody.GetComponentInParent<LifetimeScope>();
-
+                scope = body.GetComponentInParent<LifetimeScope>();
                 if (scope != null)
                     return scope;
             }
+
+            if (restrictToContact)
+                return body != null ? body.GetComponentInChildren<LifetimeScope>() : null;
 
             return collider.transform.root.GetComponentInChildren<LifetimeScope>();
         }

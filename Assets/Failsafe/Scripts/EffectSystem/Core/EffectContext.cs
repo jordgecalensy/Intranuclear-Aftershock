@@ -12,6 +12,7 @@ namespace Failsafe.Scripts.EffectSystem
         public readonly float Power;
         public readonly GameObject TargetOverride;
         public readonly float DurationOverride;
+        public readonly bool RestrictDamageToContact;
 
         public EffectContext(
             GameObject source,
@@ -21,7 +22,8 @@ namespace Failsafe.Scripts.EffectSystem
             Vector3 direction,
             float power = 1f,
             GameObject targetOverride = null,
-            float durationOverride = 0f)
+            float durationOverride = 0f,
+            bool restrictDamageToContact = false)
         {
             Source = source;
             HitCollider = hitCollider;
@@ -31,6 +33,7 @@ namespace Failsafe.Scripts.EffectSystem
             Power = power;
             TargetOverride = targetOverride;
             DurationOverride = Mathf.Max(0f, durationOverride);
+            RestrictDamageToContact = restrictDamageToContact;
         }
 
         public bool HasDurationOverride => DurationOverride > 0f;

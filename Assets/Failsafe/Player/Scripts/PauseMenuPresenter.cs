@@ -97,8 +97,9 @@ namespace Failsafe.Player.Scripts
 
         private bool HandleInventoryEscape()
         {
-            // This tick runs before the chest, drag and context-menu Update methods.
-            if (_controls.IsLockedBy(PlayerControlLockIds.ChestOpened))
+            // Focused interactions handle Escape in their own Update.
+            if (_controls.IsLockedBy(PlayerControlLockIds.ChestOpened) ||
+                _controls.IsLockedBy(PlayerControlLockIds.TerminalOpened))
                 return true;
 
             if (_inventory == null || (!_inventory.IsOpen && !_inventory.IsTransitioning))

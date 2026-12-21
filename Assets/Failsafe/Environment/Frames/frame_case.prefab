@@ -11,12 +11,12 @@ GameObject:
   - component: {fileID: 5740301367939762717}
   - component: {fileID: 4121499946905126796}
   - component: {fileID: 8580509944947804488}
-  m_Layer: 0
+  m_Layer: 19
   m_Name: Cube.058 (1)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 2147483647
   m_IsActive: 1
 --- !u!4 &5740301367939762717
 Transform:
@@ -97,12 +97,12 @@ GameObject:
   - component: {fileID: 3847865298052438941}
   - component: {fileID: 6476849952199351436}
   - component: {fileID: 3609185758486010361}
-  m_Layer: 0
+  m_Layer: 19
   m_Name: Cube.100
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 2147483647
   m_IsActive: 1
 --- !u!4 &3847865298052438941
 Transform:
@@ -183,12 +183,13 @@ GameObject:
   m_Component:
   - component: {fileID: 883478872139968935}
   - component: {fileID: 6248066189115769808}
-  m_Layer: 0
+  - component: {fileID: 3429955202141163347}
+  m_Layer: 19
   m_Name: frame_case
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 2147483647
   m_IsActive: 1
 --- !u!4 &883478872139968935
 Transform:
@@ -198,7 +199,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 507059539414575901}
   serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0.7071081, z: -0, w: 0.7071055}
+  m_LocalRotation: {x: 0, y: -0.7071068, z: 0, w: 0.7071068}
   m_LocalPosition: {x: 15.542212, y: 13.607, z: 21.444572}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -210,7 +211,7 @@ Transform:
   - {fileID: 5962674456554523221}
   - {fileID: 5740301367939762717}
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: -90, z: 0}
 --- !u!65 &6248066189115769808
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -232,6 +233,33 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 2.2673702, y: 1.0900517, z: 1.1262007}
   m_Center: {x: 0.022713423, y: 0.6985645, z: -0.0003554225}
+--- !u!54 &3429955202141163347
+Rigidbody:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 507059539414575901}
+  serializedVersion: 4
+  m_Mass: 3
+  m_Drag: 0
+  m_AngularDrag: 0.05
+  m_CenterOfMass: {x: 0, y: 0, z: 0}
+  m_InertiaTensor: {x: 1, y: 1, z: 1}
+  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ImplicitCom: 1
+  m_ImplicitTensor: 1
+  m_UseGravity: 1
+  m_IsKinematic: 0
+  m_Interpolate: 0
+  m_Constraints: 0
+  m_CollisionDetection: 0
 --- !u!1 &2232539738239862861
 GameObject:
   m_ObjectHideFlags: 0
@@ -243,12 +271,12 @@ GameObject:
   - component: {fileID: 2200622975604831135}
   - component: {fileID: 568602298463313196}
   - component: {fileID: 3802395230028201857}
-  m_Layer: 0
+  m_Layer: 19
   m_Name: Cube.089
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 2147483647
   m_IsActive: 1
 --- !u!4 &2200622975604831135
 Transform:
@@ -329,12 +357,12 @@ GameObject:
   - component: {fileID: 457456923646432541}
   - component: {fileID: 7496767164115934417}
   - component: {fileID: 742727148505722067}
-  m_Layer: 0
+  m_Layer: 19
   m_Name: Cube.093
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 2147483647
   m_IsActive: 1
 --- !u!4 &457456923646432541
 Transform:
@@ -417,12 +445,12 @@ GameObject:
   - component: {fileID: 4059021195889519324}
   - component: {fileID: 2639769898556629622}
   - component: {fileID: 1444175380728725167}
-  m_Layer: 0
+  m_Layer: 19
   m_Name: Cube.110
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 2147483647
   m_IsActive: 1
 --- !u!4 &2679847738626953622
 Transform:
@@ -525,12 +553,12 @@ GameObject:
   - component: {fileID: 5962674456554523221}
   - component: {fileID: 1323324211875921458}
   - component: {fileID: 3242402224342289548}
-  m_Layer: 0
+  m_Layer: 19
   m_Name: Cube.056 (1)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
+  m_StaticEditorFlags: 2147483647
   m_IsActive: 1
 --- !u!4 &5962674456554523221
 Transform:

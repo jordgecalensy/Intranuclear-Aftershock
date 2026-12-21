@@ -67,19 +67,18 @@ public class EarthquakeEnvironmentEffect : Effect, IReapplicableEffect
             return;
         }
 
+        _tickTimer += Time.deltaTime;
+        float elapsed = Time.time - StarteAt;
+        bool canDestroy = _destroyObjects && elapsed >= _destroyStartTime && elapsed <= _destroyEndTime;
+        bool applyForce = _tickTimer >= _tickInterval;
+        if (!canDestroy && !applyForce)
+            return;
+
         _zone.RefreshObjects();
 
-        float elapsed = Time.time - StarteAt;
-
-        if (_destroyObjects && elapsed >= _destroyStartTime && elapsed <= _destroyEndTime)
+        if (canDestroy)
         {
             var destructibles = _zone.DestructibleObjects;
-
-            if (destructibles.Count == 0)
-            {
-                //Debug.Log(
-                    //$"[EarthquakeEnvironmentEffect] Destroy window active, but no destructible objects found in zone '{_zone.name}'.");
-            }
 
             for (int i = destructibles.Count - 1; i >= 0; i--)
             {
@@ -105,9 +104,7 @@ public class EarthquakeEnvironmentEffect : Effect, IReapplicableEffect
             }
         }
 
-        _tickTimer += Time.deltaTime;
-
-        if (_tickTimer < _tickInterval)
+        if (!applyForce)
             return;
 
         _tickTimer = 0f;

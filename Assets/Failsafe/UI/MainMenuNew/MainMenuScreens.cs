@@ -16,6 +16,7 @@ namespace Failsafe.UI.MainMenuNew
         private readonly TMP_FontAsset _font;
         private readonly Image _titleDot;
         private readonly AspectRatioFitter _videoAspect;
+        private readonly RectTransform _skipHint;
         private readonly RectTransform _modal;
         private readonly TMP_Text _modalTitle;
         private readonly TMP_Text _modalMessage;
@@ -78,6 +79,10 @@ namespace Failsafe.UI.MainMenuNew
             VideoImage = Picture(movie, null, Color.white);
             _videoAspect = movie.gameObject.AddComponent<AspectRatioFitter>();
             _videoAspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            _skipHint = Place(video, "Skip prologue", 0.77f, 0.04f, 0.97f, 0.095f);
+            Fill(_skipHint, new Color32(13, 11, 9, 215));
+            Text(_skipHint, "ESC / START   SKIP", 24f, Orange, TextAlignmentOptions.Center,
+                0f, 0f, 1f, 1f);
 
             _modal = Place(canvas, "Confirmation", 0f, 0f, 1f, 1f);
             Fill(_modal, new Color32(0, 0, 0, 150), true);
@@ -125,8 +130,9 @@ namespace Failsafe.UI.MainMenuNew
 
         public void ShowLoading() => _loading.Show();
 
-        public void ShowVideo(Texture videoTexture)
+        public void ShowVideo(Texture videoTexture, bool showSkipHint)
         {
+            _skipHint.gameObject.SetActive(showSkipHint);
             VideoImage.texture = videoTexture;
             _videoAspect.aspectRatio = (float)videoTexture.width / videoTexture.height;
             Video.SetActive(true);

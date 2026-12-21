@@ -8,7 +8,7 @@ namespace Failsafe.UI.Terminal
     {
         private CanvasGroup _group;
 
-        public static ScreenFadeView Create()
+        public static ScreenFadeView Create(float initialAlpha = 0f)
         {
             var root = new GameObject("ProcedureFade", typeof(RectTransform), typeof(Canvas),
                 typeof(CanvasGroup), typeof(ScreenFadeView));
@@ -25,7 +25,7 @@ namespace Failsafe.UI.Terminal
             image.GetComponent<Image>().raycastTarget = false;
             var view = root.GetComponent<ScreenFadeView>();
             view._group = root.GetComponent<CanvasGroup>();
-            view._group.alpha = 0f;
+            view._group.alpha = Mathf.Clamp01(initialAlpha);
             view._group.interactable = false;
             view._group.blocksRaycasts = false;
             return view;
