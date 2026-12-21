@@ -1,10 +1,9 @@
 ﻿using Failsafe.Scripts.EffectSystem;
 using UnityEngine;
-using VContainer.Unity;
 
 namespace Failsafe.Items
 {
-    public class StasisGun : IUsable, ITickable
+    public class StasisGun : IUsable
     {
         private readonly Camera _playerCam;
         private readonly IEffectApplicationService _effects;
@@ -12,7 +11,6 @@ namespace Failsafe.Items
         private Item _item;
         private GunStrategyHolder _gun;
         private bool _isDefaultMode = true;
-        private float _fireRateTimer;
 
         public StasisGun(
             Camera playerCam,
@@ -20,12 +18,6 @@ namespace Failsafe.Items
         {
             _playerCam = playerCam;
             _effects = effects;
-        }
-
-        public void Tick()
-        {
-            if (_fireRateTimer > 0f)
-                _fireRateTimer -= Time.deltaTime;
         }
 
         public ItemUseResult Use()
@@ -57,7 +49,6 @@ namespace Failsafe.Items
             _item = item_object;
             _gun = _item != null ? _item.GetComponent<GunStrategyHolder>() : null;
             _isDefaultMode = true;
-            _fireRateTimer = 0f;
 
             if (_item == null)
                 return;
@@ -84,16 +75,14 @@ namespace Failsafe.Items
             }
 
             startDelay = Mathf.Max(0f, _item.ItemData.StartUseDelay);
-            useDelay = Mathf.Max(0f, _item.ItemData.UseDelay);
+            // PlayerHandsSystem gates both the animation and the shot with this delay.
+            useDelay = Mathf.Max(0.01f, _item.ItemData.UseDelay);
             startAltUseDelay = Mathf.Max(0f, _item.ItemData.StartAltUseDelay);
             altUseDelay = Mathf.Max(0f, _item.ItemData.UseAltDelay);
         }
 
         private void TryShoot()
         {
-            if (_fireRateTimer > 0f)
-                return;
-
             if (_playerCam == null)
             {
                 Debug.LogError("[StasisGun] Player camera is null.");
@@ -126,15 +115,14 @@ namespace Failsafe.Items
                 return;
             }
 
-            _fireRateTimer = Mathf.Max(0.01f, data.UseDelay);
-
             if (!data.UseSFX.IsNull)
                 SoundUtils3D.Play(_item.gameObject, data.UseSFX);
 
             // The camera selects the aim point. Only the projectile applies stasis.
-            Ray ray = _playerCam.ScreenPointToRay(Input.mousePosition);
+            Transform cameraTransform = _playerCam.transform;
+            Ray ray = new Ray(cameraTransform.position, cameraTransform.forward);
             float range = Mathf.Max(0.1f, data.UseRange);
-            Vector3 target = Physics.Raycast(ray, out var hit, range, data.UseMask)
+            Vector3 target = Physics.Raycast(ray, out var hit, range, data.UseMask, QueryTriggerInteraction.Ignore)
                 ? hit.point : ray.GetPoint(range);
             Vector3 origin = _gun.muzzlePoint.position;
             Vector3 direction = target - origin;
