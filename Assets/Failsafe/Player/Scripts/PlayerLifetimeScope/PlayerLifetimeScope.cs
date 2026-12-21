@@ -56,8 +56,6 @@ namespace Failsafe.Player
 
             if (_weaponController != null)
                 builder.RegisterComponent(_weaponController);
-            else
-                Debug.LogError("[PlayerLifetimeScope] WeaponController не назначен и не найден на PlayerView!");
 
             CharacterController characterController = _playerView != null
                 ? _playerView.CharacterController
@@ -234,13 +232,12 @@ namespace Failsafe.Player
             foreach (ScriptableObject itemData in _playerItemsData)
                 builder.RegisterInstance(itemData).As(itemData.GetType());
 
-            builder.Register<GunUsable>(Lifetime.Scoped)
-                .AsImplementedInterfaces()
-                .AsSelf();
-
-            builder.Register<StasisGun>(Lifetime.Scoped)
-                .AsImplementedInterfaces()
-                .AsSelf();
+            if (_weaponController != null)
+            {
+                builder.Register<GunUsable>(Lifetime.Scoped)
+                    .AsImplementedInterfaces()
+                    .AsSelf();
+            }
 
             builder.Register<EmpGrenade>(Lifetime.Scoped)
                 .AsImplementedInterfaces()

@@ -1,24 +1,20 @@
 ﻿using Failsafe.Scripts.EffectSystem;
 using UnityEngine;
+using VContainer;
+using VContainer.Unity;
 
 namespace Failsafe.Items
 {
-    public class StasisGun : IUsable
+    [DisallowMultipleComponent, RequireComponent(typeof(Item))]
+    public sealed class StasisGun : MonoBehaviour, IUsable
     {
-        private readonly Camera _playerCam;
-        private readonly IEffectApplicationService _effects;
+        [SerializeField] private StasisGunData _config;
+        [SerializeField] private Transform _muzzlePoint;
 
+        private Camera _playerCam;
+        private IEffectApplicationService _effects;
         private Item _item;
-        private GunStrategyHolder _gun;
         private bool _isDefaultMode = true;
-
-        public StasisGun(
-            Camera playerCam,
-            IEffectApplicationService effects)
-        {
-            _playerCam = playerCam;
-            _effects = effects;
-        }
 
         public ItemUseResult Use()
         {
@@ -47,8 +43,9 @@ namespace Failsafe.Items
         public void ParseItem(Item item_object)
         {
             _item = item_object;
-            _gun = _item != null ? _item.GetComponent<GunStrategyHolder>() : null;
             _isDefaultMode = true;
+            _playerCam = null;
+            _effects = null;
 
             if (_item == null)
                 return;
@@ -61,6 +58,14 @@ namespace Failsafe.Items
 
             if (_item.ItemData.Type != ItemType.StasisGun)
                 Debug.LogWarning($"[StasisGun] Item type is {_item.ItemData.Type}, expected StasisGun.", _item);
+
+            // ParseItem runs after the item is parented to the current holder.
+            var scope = GetComponentInParent<LifetimeScope>(true);
+            if (scope != null && scope.Container != null)
+            {
+                scope.Container.TryResolve(out _playerCam);
+                scope.Container.TryResolve(out _effects);
+            }
         }
 
         public void GetItemUseDelays(out float startDelay, out float useDelay, out float startAltUseDelay, out float altUseDelay)
@@ -97,12 +102,21 @@ namespace Failsafe.Items
 
             ItemData data = _item.ItemData;
             EffectBundle bundle = _isDefaultMode ? data.DefaultModeEffects : data.AlternativeModeEffects;
-            if (_gun == null || _gun.muzzlePoint == null ||
-                !(_gun.strategy is ProjectileStrategy strategy) || strategy.stats == null ||
-                strategy.stats.projectileSpeed <= 0f || strategy.projectilePrefab == null ||
-                !strategy.projectilePrefab.TryGetComponent<Projectile>(out var prefab) || bundle == null)
+            if (_muzzlePoint == null)
             {
-                Debug.LogError("[StasisGun] Check muzzle, projectile prefab, stats and mode effects.", _item);
+                Debug.LogError("[StasisGun] Assign Muzzle Point on the gun prefab.", this);
+                return;
+            }
+
+            if (_config == null || !ProjectileSpawner.CanSpawn(_config.ProjectilePrefab, _config.ProjectileSpeed))
+            {
+                Debug.LogError("[StasisGun] Assign an active prefab with Projectile on its root and a positive speed in StasisGunData.", _config);
+                return;
+            }
+
+            if (bundle == null)
+            {
+                Debug.LogError("[StasisGun] Assign the current mode's effects in ItemData.", data);
                 return;
             }
 
@@ -124,14 +138,13 @@ namespace Failsafe.Items
             float range = Mathf.Max(0.1f, data.UseRange);
             Vector3 target = Physics.Raycast(ray, out var hit, range, data.UseMask, QueryTriggerInteraction.Ignore)
                 ? hit.point : ray.GetPoint(range);
-            Vector3 origin = _gun.muzzlePoint.position;
+            Vector3 origin = _muzzlePoint.position;
             Vector3 direction = target - origin;
             if (Vector3.Dot(direction, ray.direction) <= 0f)
                 direction = ray.direction;
 
-            var projectile = Object.Instantiate(prefab, origin, Quaternion.LookRotation(direction));
-            projectile.Initialize(strategy.stats.projectileSpeed, range, data.UseMask,
-                1f, 0f, 0f, 0f, _item.gameObject, bundle, null, _effects);
+            ProjectileSpawner.Spawn(_config.ProjectilePrefab, origin, direction,
+                _config.ProjectileSpeed, range, data.UseMask, _item.gameObject, bundle, _effects);
         }
 
         private static ItemUseResult HoldClickResult()

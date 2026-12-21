@@ -151,9 +151,6 @@ public class PlayerHandsContainer
 
         switch (type)
         {
-            case ItemType.StasisGun:
-                return _items.FirstOrDefault(x => x is StasisGun);
-
             case ItemType.Gun:
                 return _items.FirstOrDefault(x => x is GunUsable);
 
