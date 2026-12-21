@@ -10,6 +10,7 @@ namespace Failsafe.Items
         private readonly IEffectApplicationService _effects;
 
         private Item _item;
+        private GunStrategyHolder _gun;
         private bool _isDefaultMode = true;
         private float _fireRateTimer;
 
@@ -54,6 +55,7 @@ namespace Failsafe.Items
         public void ParseItem(Item item_object)
         {
             _item = item_object;
+            _gun = _item != null ? _item.GetComponent<GunStrategyHolder>() : null;
             _isDefaultMode = true;
             _fireRateTimer = 0f;
 
@@ -105,6 +107,15 @@ namespace Failsafe.Items
             }
 
             ItemData data = _item.ItemData;
+            EffectBundle bundle = _isDefaultMode ? data.DefaultModeEffects : data.AlternativeModeEffects;
+            if (_gun == null || _gun.muzzlePoint == null ||
+                !(_gun.strategy is ProjectileStrategy strategy) || strategy.stats == null ||
+                strategy.stats.projectileSpeed <= 0f || strategy.projectilePrefab == null ||
+                !strategy.projectilePrefab.TryGetComponent<Projectile>(out var prefab) || bundle == null)
+            {
+                Debug.LogError("[StasisGun] Check muzzle, projectile prefab, stats and mode effects.", _item);
+                return;
+            }
 
             if (data.UsesEnergy && !_item.TryUseEnergy())
             {
@@ -120,54 +131,19 @@ namespace Failsafe.Items
             if (!data.UseSFX.IsNull)
                 SoundUtils3D.Play(_item.gameObject, data.UseSFX);
 
-            RaycastHit hit = Raycast(data);
-
-            if (hit.collider == null)
-                return;
-
-            EffectBundle bundle = _isDefaultMode
-                ? data.DefaultModeEffects
-                : data.AlternativeModeEffects;
-
-            if (bundle == null)
-            {
-                Debug.LogWarning("[StasisGun] EffectBundle is not assigned.", _item);
-                return;
-            }
-
-            Vector3 direction = hit.point - _playerCam.transform.position;
-
-            if (direction.sqrMagnitude <= 0.0001f)
-                direction = _playerCam.transform.forward;
-
-            direction.Normalize();
-
-            var context = new EffectContext(
-                _item.gameObject,
-                hit.collider,
-                hit.point,
-                hit.normal,
-                direction,
-                1f);
-
-            _effects.Apply(bundle, context);
-        }
-
-        private RaycastHit Raycast(ItemData data)
-        {
+            // The camera selects the aim point. Only the projectile applies stasis.
             Ray ray = _playerCam.ScreenPointToRay(Input.mousePosition);
-
             float range = Mathf.Max(0.1f, data.UseRange);
-            LayerMask mask = data.UseMask;
+            Vector3 target = Physics.Raycast(ray, out var hit, range, data.UseMask)
+                ? hit.point : ray.GetPoint(range);
+            Vector3 origin = _gun.muzzlePoint.position;
+            Vector3 direction = target - origin;
+            if (Vector3.Dot(direction, ray.direction) <= 0f)
+                direction = ray.direction;
 
-            if (Physics.Raycast(ray, out RaycastHit hit, range, mask))
-            {
-                global::Failsafe.Debugging.GameplayLog.Trace("[StasisGun] Object ahead: " + hit.collider.name);
-                return hit;
-            }
-
-            global::Failsafe.Debugging.GameplayLog.Trace("[StasisGun] No object!");
-            return default;
+            var projectile = Object.Instantiate(prefab, origin, Quaternion.LookRotation(direction));
+            projectile.Initialize(strategy.stats.projectileSpeed, range, data.UseMask,
+                1f, 0f, 0f, 0f, _item.gameObject, bundle, null, _effects);
         }
 
         private static ItemUseResult HoldClickResult()
