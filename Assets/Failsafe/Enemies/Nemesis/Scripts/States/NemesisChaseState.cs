@@ -42,6 +42,16 @@ namespace Failsafe.Enemies.Nemesis.States
                 return;
             }
 
+            float dist = _ctx.Agent.GetHorizontalDistanceToPlayer();
+            float stopDist = Mathf.Max(0.8f, _ctx.Config.AttackStopDistance);
+            if (dist <= stopDist)
+            {
+                _ctx.Movement?.Stop();
+                _ctx.Movement?.LookAt(player.position);
+                _ctx.Animator?.PlayIdleCombat();
+                return;
+            }
+
             _repathCooldown -= dt;
             if (_repathCooldown <= 0f)
             {

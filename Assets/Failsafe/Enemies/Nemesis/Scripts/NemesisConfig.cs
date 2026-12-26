@@ -102,15 +102,19 @@ namespace Failsafe.Enemies.Nemesis
         [Min(0.05f)] public float AmbushUncloakDuration = 0.45f;
 
         [Header("Melee Attacks (Impale & SlashCombo)")]
-        [Min(0.5f)] public float ImpaleRange = 2.6f;
+        [Min(0.5f)] public float ImpaleRange = 3.15f;
+        [Tooltip("Реальная дальность поражения выпада Impale (м) с учётом длины клинков и радиуса игрока.")]
+        [Min(0.5f)] public float ImpaleHitReach = 2.90f;
         [Min(1f)] public float ImpaleDamage = 65f;
-        [Min(0.5f)] public float SlashComboRange = 1.85f;
+        [Min(0.5f)] public float SlashComboRange = 2.25f;
+        [Tooltip("Реальная дальность поражения Х-атаки SlashCombo (м) по передней дуге.")]
+        [Min(0.5f)] public float SlashHitReach = 2.35f;
         [Min(1f)] public float SlashComboHitDamage = 35f;
         [Min(0.1f)] public float AttackCooldown = 1.0f;
         [Tooltip("Множитель скорости преследования ВО ВРЕМЯ удара (0.92 * 5.2 ≈ 4.8 м/с — быстрее шага игрока 3.5 м/с, нельзя просто отойти).")]
         [Range(0.2f, 1.2f)] public float AttackMoveSpeedMultiplier = 0.92f;
-        [Tooltip("Дистанция вплотную, на которой Немезида притормаживает при ударе, чтобы не залезать внутрь капсулы игрока.")]
-        [Min(0.5f)] public float AttackStopDistance = 1.10f;
+        [Tooltip("Базовая дистанция остановки при Х-атаке (м), при Impale автоматически +0.25 м, чтобы Немезида не клипалась в камеру.")]
+        [Min(0.8f)] public float AttackStopDistance = 1.55f;
         [Tooltip("Скорость проигрывания анимаций ударов на слое UpperBody.")]
         [Range(0.7f, 2f)] public float AttackAnimSpeed = 1.10f;
         public EffectBundle ImpaleHitEffects;

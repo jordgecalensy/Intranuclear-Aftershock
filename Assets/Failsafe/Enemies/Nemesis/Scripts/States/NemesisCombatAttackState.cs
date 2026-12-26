@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Failsafe.Scripts.Damage;
 using Failsafe.Scripts.EffectSystem;
 using UnityEngine;
 
@@ -8,10 +9,17 @@ namespace Failsafe.Enemies.Nemesis.States
     /// Hunt combat melee state with UpperBody / LowerBody animation split:
     /// - UpperBody masked layer plays Nemesis_Attack_Impale or Nemesis_Attack_SlashCombo (torso + 4 blade arms).
     /// - Base Layer keeps driving legs (Nemesis_Run_Chase / Nemesis_Idle_Combat) while Nemesis continues
-    ///   pursuing the player at AttackMoveSpeedMultiplier * HuntChaseSpeed so the player cannot trivially walk out of swings!
+    ///   pursuing the player at AttackMoveSpeedMultiplier * HuntChaseSpeed so the player cannot trivially walk out of swings.
+    /// - Combines blade-mounted MeleeHitbox capsules with a line-of-sight-verified forward strike sweep sharing the exact
+    ///   same per-window hit deduplication set, so both Impale thrusts and diagonal X-slashes (SlashCombo) reliably connect
+    ///   at comfortable non-clipping distance without ever double-hitting or hitting through walls.
     /// </summary>
     public sealed class NemesisCombatAttackState : BehaviorState
     {
+        private const float ImpaleArcHalfAngleDeg = 42f;
+        private const float SlashArcHalfAngleDeg = 70f;
+        private const float MaxStrikeVerticalDelta = 2.2f;
+
         private readonly NemesisStateContext _ctx;
         private readonly HashSet<object> _windowHitTargets = new HashSet<object>();
         private bool _isSlashCombo;
@@ -20,6 +28,8 @@ namespace Failsafe.Enemies.Nemesis.States
         private float _repathCooldown;
         private float _attackSpeed;
         private bool _attackFinished;
+        private bool _isHitWindowOpen;
+        private EffectApplicationServiceResolver _effectResolver;
 
         public bool IsSlashCombo => _isSlashCombo;
         public bool IsAttackAnimationFinished => _attackFinished;
@@ -38,8 +48,12 @@ namespace Failsafe.Enemies.Nemesis.States
             _cooldownElapsed = 0f;
             _repathCooldown = 0f;
             _attackFinished = false;
+            _isHitWindowOpen = false;
             IsPursuingDuringAttack = false;
             _attackSpeed = Mathf.Max(0.5f, _ctx.Config.AttackAnimSpeed);
+
+            if (_effectResolver == null && _ctx.Agent != null)
+                _effectResolver = new EffectApplicationServiceResolver(_ctx.Agent.gameObject, null);
 
             _ctx.EndAllMeleeSwings();
             _ctx.HeadLook?.SetPeekLean(0f);
@@ -73,6 +87,9 @@ namespace Failsafe.Enemies.Nemesis.States
             Transform player = _ctx.Gaze != null ? _ctx.Gaze.PlayerTransform : null;
             UpdatePursuitLocomotion(player, dt);
 
+            if (_isHitWindowOpen && player != null)
+                TryApplyForwardStrikeHit(player);
+
             if (!_attackFinished)
             {
                 _elapsed += dt;
@@ -99,6 +116,7 @@ namespace Failsafe.Enemies.Nemesis.States
                 _ctx.Animator.StopUpperBodyAction(immediate: false);
             }
 
+            _isHitWindowOpen = false;
             _ctx.EndAllMeleeSwings();
             IsPursuingDuringAttack = false;
             base.Exit();
@@ -115,7 +133,8 @@ namespace Failsafe.Enemies.Nemesis.States
             }
 
             float dist = _ctx.Agent.GetHorizontalDistanceToPlayer();
-            float stopDist = Mathf.Max(0.5f, _ctx.Config.AttackStopDistance);
+            float baseStop = Mathf.Max(0.8f, _ctx.Config.AttackStopDistance);
+            float stopDist = _isSlashCombo ? baseStop : baseStop + 0.25f;
             float moveSpeed = _attackFinished
                 ? _ctx.Config.HuntChaseSpeed
                 : _ctx.Config.HuntChaseSpeed * Mathf.Clamp(_ctx.Config.AttackMoveSpeedMultiplier, 0.2f, 1.2f);
@@ -149,11 +168,12 @@ namespace Failsafe.Enemies.Nemesis.States
 
         private void OnMeleeHitWindowOpened()
         {
+            _isHitWindowOpen = true;
             float damage = _isSlashCombo ? _ctx.Config.SlashComboHitDamage : _ctx.Config.ImpaleDamage;
             EffectBundle effects = _isSlashCombo ? _ctx.Config.SlashHitEffects : _ctx.Config.ImpaleHitEffects;
 
-            // Shared per-window hit set prevents multiple blade capsules from double-hitting in a single swing,
-            // while clearing on each window open lets SlashCombo's 2nd swipe land cleanly.
+            // Shared per-window hit set prevents multiple blade capsules + forward strike sweep from double-hitting
+            // in a single swing, while clearing on each window open lets SlashCombo's 2nd swipe land cleanly.
             _windowHitTargets.Clear();
 
             for (int i = 0; i < _ctx.Hitboxes.Length; i++)
@@ -165,10 +185,15 @@ namespace Failsafe.Enemies.Nemesis.States
                 hitbox.BeginSwingWithDamage(damage, effects, _windowHitTargets);
                 hitbox.OpenWindow();
             }
+
+            Transform player = _ctx.Gaze != null ? _ctx.Gaze.PlayerTransform : null;
+            if (player != null)
+                TryApplyForwardStrikeHit(player);
         }
 
         private void OnMeleeHitWindowClosed()
         {
+            _isHitWindowOpen = false;
             for (int i = 0; i < _ctx.Hitboxes.Length; i++)
                 _ctx.Hitboxes[i]?.CloseWindow();
         }
@@ -181,8 +206,118 @@ namespace Failsafe.Enemies.Nemesis.States
                 return;
 
             _attackFinished = true;
+            _isHitWindowOpen = false;
             _ctx.EndAllMeleeSwings();
             _ctx.Animator?.StopUpperBodyAction(immediate: false);
+        }
+
+        private void TryApplyForwardStrikeHit(Transform player)
+        {
+            if (player == null || _ctx.Agent.IsBurnedOut)
+                return;
+
+            Vector3 toPlayer = player.position - _ctx.Transform.position;
+            if (Mathf.Abs(toPlayer.y) > MaxStrikeVerticalDelta)
+                return;
+
+            Vector3 flatToPlayer = new Vector3(toPlayer.x, 0f, toPlayer.z);
+            float dist = flatToPlayer.magnitude;
+            float maxReach = _isSlashCombo ? _ctx.Config.SlashHitReach : _ctx.Config.ImpaleHitReach;
+            if (dist > maxReach)
+                return;
+
+            if (dist > 0.05f)
+            {
+                float halfArc = _isSlashCombo ? SlashArcHalfAngleDeg : ImpaleArcHalfAngleDeg;
+                float angle = Vector3.Angle(_ctx.Transform.forward, flatToPlayer / dist);
+                if (angle > halfArc)
+                    return;
+            }
+
+            Vector3 fromChest = _ctx.Transform.position + Vector3.up * 1.35f;
+            Vector3 toChest = player.position + Vector3.up * 1.15f;
+            if (!HasClearStrikeLine(fromChest, toChest, player))
+                return;
+
+            Collider hitCollider = ResolvePlayerDamageCollider(player, out DamageTarget target);
+            if (hitCollider == null || !target.IsValid)
+                return;
+
+            if (!_windowHitTargets.Add(target.Identity))
+                return;
+
+            float damageAmount = _isSlashCombo ? _ctx.Config.SlashComboHitDamage : _ctx.Config.ImpaleDamage;
+            EffectBundle effects = _isSlashCombo ? _ctx.Config.SlashHitEffects : _ctx.Config.ImpaleHitEffects;
+            Vector3 direction = _ctx.Transform.forward;
+            Vector3 hitPoint = hitCollider.ClosestPoint(fromChest);
+
+            var damage = new DamageInfo(
+                damageAmount,
+                DamageType.Physical,
+                DamageApplicationKind.Contact,
+                _ctx.Agent.gameObject,
+                hitPoint,
+                direction);
+            DamageResistanceUtility.ApplyDamage(target, damage);
+
+            if (effects != null && _effectResolver != null)
+            {
+                _effectResolver.TryResolve(Time.unscaledTime, false);
+                if (_effectResolver.Service != null)
+                {
+                    var context = new EffectContext(_ctx.Agent.gameObject, hitCollider, hitPoint, -direction, direction);
+                    _effectResolver.Service.Apply(effects, context);
+                }
+            }
+        }
+
+        private bool HasClearStrikeLine(Vector3 from, Vector3 to, Transform playerRoot)
+        {
+            int mask = _ctx.Config.ObstructionMask.value;
+            if (mask == 0)
+                return true;
+
+            Vector3 delta = to - from;
+            float dist = delta.magnitude;
+            if (dist < 0.02f)
+                return true;
+
+            RaycastHit[] hits = Physics.RaycastAll(from, delta / dist, dist, mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Transform hitTransform = hits[i].transform;
+                if (hitTransform == null)
+                    continue;
+                if (hitTransform.IsChildOf(_ctx.Transform) || hitTransform.IsChildOf(playerRoot))
+                    continue;
+
+                return false;
+            }
+
+            return true;
+        }
+
+        private static Collider ResolvePlayerDamageCollider(Transform playerRoot, out DamageTarget resolvedTarget)
+        {
+            resolvedTarget = default;
+            if (playerRoot == null)
+                return null;
+
+            Collider[] colliders = playerRoot.GetComponentsInChildren<Collider>(false);
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                Collider col = colliders[i];
+                if (col == null || col.isTrigger || !col.enabled)
+                    continue;
+
+                if (DamageTargetResolver.TryResolve(col, out DamageTarget target) && target.IsValid)
+                {
+                    resolvedTarget = target;
+                    return col;
+                }
+            }
+
+            return null;
         }
     }
 }

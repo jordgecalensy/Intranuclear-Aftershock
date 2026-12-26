@@ -33,7 +33,9 @@ namespace Failsafe.Enemies.Nemesis.Editor
             SerializedProperty matProp = so.FindProperty("_stealthCloakMaterial");
             bool needsCloakMat = matProp != null && matProp.objectReferenceValue == null;
             bool needsHeadLook = prefab.GetComponent<NemesisHeadLookController>() == null;
-            if (!needsCloakMat && !needsHeadLook)
+            bool needsHitboxRefit = prefab.GetComponentsInChildren<MeleeHitbox>(true)
+                .Any(hb => hb != null && hb.TryGetComponent(out CapsuleCollider cap) && (cap.direction == 1 || cap.radius < 0.20f));
+            if (!needsCloakMat && !needsHeadLook && !needsHitboxRefit)
                 return;
 
             Material cloakMat = needsCloakMat ? EnsureCloakMaterialAsset() : null;
@@ -54,10 +56,22 @@ namespace Failsafe.Enemies.Nemesis.Editor
                     if (rootAgent != null)
                         SetSerializedObjectRef(rootAgent, "_headLook", headLook);
                 }
+
+                if (needsHitboxRefit)
+                {
+                    SkinnedMeshRenderer bodySmr = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+                        .FirstOrDefault(s => s.sharedMesh != null && s.bones != null && s.bones.Length > 0);
+                    MeleeHitbox[] hitboxes = root.GetComponentsInChildren<MeleeHitbox>(true);
+                    for (int i = 0; i < hitboxes.Length; i++)
+                    {
+                        if (hitboxes[i] != null)
+                            FitBladeHitboxToParentBoneMesh(hitboxes[i].gameObject, hitboxes[i].transform.parent, bodySmr);
+                    }
+                }
             }
 
             AssetDatabase.SaveAssets();
-            Debug.Log("[NemesisAssetBuilder] Auto-updated Nemesis.prefab with Nemesis_StealthCloak.mat and NemesisHeadLookController.");
+            Debug.Log("[NemesisAssetBuilder] Auto-updated Nemesis.prefab (cloak/headLook/blade hitboxes).");
         }
         public const string RootDir = "Assets/Failsafe/Enemies/Nemesis";
         public const string RigFbxPath = RootDir + "/Import/Nemesis_CSM9X_Rigged.fbx";
@@ -164,6 +178,38 @@ namespace Failsafe.Enemies.Nemesis.Editor
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             Debug.Log("[NemesisAssetBuilder] Rebuilt NemesisUpperBody.mask and 2-layer Nemesis.controller in-place.");
+        }
+
+        /// <summary>
+        /// In-place refit of all 4 MeleeHitbox capsules on Nemesis.prefab using the exact SkinnedMeshRenderer
+        /// blade vertex bounds in Unity bone local space (fixes sideways axis & ensures full forward Impale reach).
+        /// </summary>
+        [MenuItem("Tools/Failsafe/Enemies/Refit Nemesis Blade Hitboxes")]
+        public static void RefitNemesisBladeHitboxes()
+        {
+            using (var scope = new PrefabUtility.EditPrefabContentsScope(AgentPrefabPath))
+            {
+                GameObject root = scope.prefabContentsRoot;
+                SkinnedMeshRenderer bodySmr = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+                    .FirstOrDefault(s => s.sharedMesh != null && s.bones != null && s.bones.Length > 0);
+
+                MeleeHitbox[] hitboxes = root.GetComponentsInChildren<MeleeHitbox>(true);
+                int fitted = 0;
+                for (int i = 0; i < hitboxes.Length; i++)
+                {
+                    MeleeHitbox hb = hitboxes[i];
+                    if (hb == null)
+                        continue;
+
+                    FitBladeHitboxToParentBoneMesh(hb.gameObject, hb.transform.parent, bodySmr);
+                    fitted++;
+                }
+
+                Debug.Log($"[NemesisAssetBuilder] Refitted {fitted} blade hitbox(es) on {AgentPrefabPath}.");
+            }
+
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
         }
 
         private static Dictionary<string, AnimationClip> LoadExistingClips()
@@ -534,17 +580,20 @@ namespace Failsafe.Enemies.Nemesis.Editor
                 Transform gazeHead = CreateMarker("GazeSample_Head", headBone != null ? headBone : root.transform,
                     headBone != null ? Vector3.zero : new Vector3(0f, 2.08f, 0f));
 
-                // Quad-blade MeleeHitboxes bound directly to the 4 animated blade bones
+                // Quad-blade MeleeHitboxes bound directly to the 4 animated blade bones and fitted to exact blade mesh bounds
+                SkinnedMeshRenderer bodySmr = model.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+                    .FirstOrDefault(s => s.sharedMesh != null && s.bones != null && s.bones.Length > 0);
+
                 var hitboxes = new List<UnityEngine.Object>
                 {
                     CreateBladeHitbox("MeleeHitbox_R_Up", bladeRUp != null ? bladeRUp : root.transform,
-                        bladeRUp != null ? new Vector3(0f, 0.28f, 0f) : new Vector3(0.45f, 1.45f, 0.55f)),
+                        bladeRUp != null ? new Vector3(0.32f, 0f, 0f) : new Vector3(0.45f, 1.45f, 0.55f), bodySmr),
                     CreateBladeHitbox("MeleeHitbox_L_Up", bladeLUp != null ? bladeLUp : root.transform,
-                        bladeLUp != null ? new Vector3(0f, 0.28f, 0f) : new Vector3(-0.45f, 1.45f, 0.55f)),
+                        bladeLUp != null ? new Vector3(-0.32f, 0f, 0f) : new Vector3(-0.45f, 1.45f, 0.55f), bodySmr),
                     CreateBladeHitbox("MeleeHitbox_R_Lo", bladeRLo != null ? bladeRLo : root.transform,
-                        bladeRLo != null ? new Vector3(0f, 0.28f, 0f) : new Vector3(0.40f, 1.15f, 0.55f)),
+                        bladeRLo != null ? new Vector3(0.32f, 0f, 0f) : new Vector3(0.40f, 1.15f, 0.55f), bodySmr),
                     CreateBladeHitbox("MeleeHitbox_L_Lo", bladeLLo != null ? bladeLLo : root.transform,
-                        bladeLLo != null ? new Vector3(0f, 0.28f, 0f) : new Vector3(-0.40f, 1.15f, 0.55f))
+                        bladeLLo != null ? new Vector3(-0.32f, 0f, 0f) : new Vector3(-0.40f, 1.15f, 0.55f), bodySmr)
                 };
 
                 // Cloak controller + hexagonal HDRP stealth material
@@ -645,19 +694,22 @@ namespace Failsafe.Enemies.Nemesis.Editor
             return go.transform;
         }
 
-        private static MeleeHitbox CreateBladeHitbox(string name, Transform parent, Vector3 localPos)
+        private static MeleeHitbox CreateBladeHitbox(string name, Transform parent, Vector3 fallbackLocalPos, SkinnedMeshRenderer bodySmr = null)
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
-            go.transform.localPosition = localPos;
+            go.transform.localPosition = fallbackLocalPos;
+            go.transform.localRotation = Quaternion.identity;
             go.layer = EnemyLayer;
 
             CapsuleCollider col = go.AddComponent<CapsuleCollider>();
             col.isTrigger = true;
             col.enabled = false;
-            col.radius = 0.14f;
-            col.height = 0.95f;
-            col.direction = 1; // Y-axis along bone/blade
+            col.radius = 0.24f;
+            col.height = 1.15f;
+            col.direction = 0; // X-axis along blade length (auto-refined below from SkinnedMeshRenderer bindposes)
+
+            FitBladeHitboxToParentBoneMesh(go, parent, bodySmr);
 
             MeleeHitbox hitbox = go.AddComponent<MeleeHitbox>();
             var so = new SerializedObject(hitbox);
@@ -665,6 +717,102 @@ namespace Failsafe.Enemies.Nemesis.Editor
             so.FindProperty("_obstacleLayers").intValue = ObstacleLayerMask;
             so.ApplyModifiedPropertiesWithoutUndo();
             return hitbox;
+        }
+
+        private static void FitBladeHitboxToParentBoneMesh(GameObject hitboxGo, Transform bladeBone, SkinnedMeshRenderer bodySmr)
+        {
+            CapsuleCollider col = hitboxGo.GetComponent<CapsuleCollider>();
+            if (col == null)
+                return;
+
+            const float BladeCapsuleRadius = 0.24f;
+            const float TipReachExtension = 0.30f;
+
+            if (bladeBone != null && bodySmr != null && bodySmr.sharedMesh != null)
+            {
+                Transform[] bones = bodySmr.bones;
+                int boneIndex = -1;
+                for (int i = 0; i < bones.Length; i++)
+                {
+                    if (bones[i] == bladeBone)
+                    {
+                        boneIndex = i;
+                        break;
+                    }
+                }
+
+                if (boneIndex >= 0)
+                {
+                    Mesh mesh = bodySmr.sharedMesh;
+                    Vector3[] verts = mesh.vertices;
+                    BoneWeight[] weights = mesh.boneWeights;
+                    Matrix4x4[] bindposes = mesh.bindposes;
+
+                    if (boneIndex < bindposes.Length && weights != null && weights.Length == verts.Length)
+                    {
+                        Matrix4x4 meshToBone = bindposes[boneIndex];
+                        Vector3 min = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+                        Vector3 max = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+                        int matched = 0;
+
+                        for (int v = 0; v < verts.Length; v++)
+                        {
+                            BoneWeight bw = weights[v];
+                            bool belongs =
+                                (bw.boneIndex0 == boneIndex && bw.weight0 > 0.5f) ||
+                                (bw.boneIndex1 == boneIndex && bw.weight1 > 0.5f) ||
+                                (bw.boneIndex2 == boneIndex && bw.weight2 > 0.5f) ||
+                                (bw.boneIndex3 == boneIndex && bw.weight3 > 0.5f);
+                            if (!belongs)
+                                continue;
+
+                            Vector3 localPt = meshToBone.MultiplyPoint3x4(verts[v]);
+                            min = Vector3.Min(min, localPt);
+                            max = Vector3.Max(max, localPt);
+                            matched++;
+                        }
+
+                        if (matched > 0)
+                        {
+                            Vector3 size = max - min;
+                            int axis = 0;
+                            if (size.y > size.x && size.y >= size.z) axis = 1;
+                            else if (size.z > size.x && size.z > size.y) axis = 2;
+
+                            // Convert world-meter constants into bladeBone local units (safe even if FBX bone scale != 1)
+                            Vector3 lossy = bladeBone.lossyScale;
+                            float axisScale = Mathf.Max(0.0001f, Mathf.Abs(lossy[axis]));
+                            float radScale = Mathf.Max(0.0001f, Mathf.Max(Mathf.Abs(lossy[(axis + 1) % 3]), Mathf.Abs(lossy[(axis + 2) % 3])));
+                            float localTipExt = TipReachExtension / axisScale;
+                            float localRadius = BladeCapsuleRadius / radScale;
+
+                            // Extend the blade tip end (whichever end is farther from bone pivot 0) for crisp stab reach
+                            float aMin = min[axis];
+                            float aMax = max[axis];
+                            if (Mathf.Abs(aMax) >= Mathf.Abs(aMin))
+                                aMax += localTipExt;
+                            else
+                                aMin -= localTipExt;
+
+                            Vector3 center = (min + max) * 0.5f;
+                            center[axis] = (aMin + aMax) * 0.5f;
+                            float height = Mathf.Max(localRadius * 2f, aMax - aMin);
+
+                            hitboxGo.transform.localPosition = center;
+                            hitboxGo.transform.localRotation = Quaternion.identity;
+                            col.center = Vector3.zero;
+                            col.direction = axis;
+                            col.radius = localRadius;
+                            col.height = height;
+
+                            Debug.Log($"[NemesisAssetBuilder] Fitted {hitboxGo.name} on {bladeBone.name}: verts={matched}, axis={axis}, lossyScale={lossy:F3}, localPos={center:F3}, height={height:F3}, radius={localRadius:F3}");
+                            return;
+                        }
+                    }
+                }
+            }
+
+            Debug.LogWarning($"[NemesisAssetBuilder] Could not auto-fit {hitboxGo.name} from SkinnedMeshRenderer; kept fallback capsule.");
         }
 
         private static Transform FindBone(Transform[] transforms, params string[] preferredNames)

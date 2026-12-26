@@ -528,7 +528,7 @@ namespace Failsafe.Enemies.Tests.Editor
             Assert.That(rig.ThreatRegistry.HasActiveThreat(out _), Is.True);
 
             // Move player into SlashCombo range -> transitions to CombatAttack selecting SlashCombo
-            rig.PlayerRoot.transform.position = rig.Agent.transform.position + Vector3.forward * 1.6f;
+            rig.PlayerRoot.transform.position = rig.Agent.transform.position + Vector3.forward * 2.1f;
             StepAgent(rig.Agent, 0.2f);
             Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisCombatAttackState>());
             var atkState = (NemesisCombatAttackState)rig.Agent.CurrentState;
@@ -536,16 +536,100 @@ namespace Failsafe.Enemies.Tests.Editor
             Assert.That(rig.Agent.Animator.IsUpperBodyAttackActive, Is.True, "Melee attack must play on UpperBody layer.");
             Assert.That(atkState.IsPursuingDuringAttack, Is.True, "Nemesis must keep moving toward the player during her swing when > AttackStopDistance.");
 
-            // Player steps right into Nemesis's chest (<= AttackStopDistance) -> pauses forward push without cancelling upper-body swing
-            rig.PlayerRoot.transform.position = rig.Agent.transform.position + Vector3.forward * 0.8f;
+            // Player steps inside AttackStopDistance (1.55m) -> pauses forward push so Nemesis never clips into player!
+            rig.PlayerRoot.transform.position = rig.Agent.transform.position + Vector3.forward * 1.2f;
             StepAgent(rig.Agent, 0.1f);
             Assert.That(atkState.IsPursuingDuringAttack, Is.False);
             Assert.That(rig.Agent.Animator.IsUpperBodyAttackActive, Is.True);
 
-            // Player tries to back away mid-swing (2.2m) -> immediately resumes pursuit while still swinging!
-            rig.PlayerRoot.transform.position = rig.Agent.transform.position + Vector3.forward * 2.2f;
+            // Player tries to back away mid-swing (2.6m) -> immediately resumes pursuit while still swinging!
+            rig.PlayerRoot.transform.position = rig.Agent.transform.position + Vector3.forward * 2.6f;
             StepAgent(rig.Agent, 0.1f);
             Assert.That(atkState.IsPursuingDuringAttack, Is.True, "Backing away mid-swing must be chased continuously.");
+        }
+
+        private sealed class TestDamageableReceiver : MonoBehaviour, IDamageable
+        {
+            public float TotalDamageReceived;
+            public int HitCount;
+            public void TakeDamage(IDamage damage)
+            {
+                if (damage is DamageInfo info)
+                    TotalDamageReceived += info.Amount;
+                HitCount++;
+            }
+        }
+
+        [Test]
+        public void CombatAttacks_SlashComboAndImpale_LandCleanlyAtStandingStopDistance_AndRespectWalls()
+        {
+            var rig = CreateTestRig();
+            rig.Config.ObstructionMask = 1 << 8; // Walls
+            rig.Config.SlashComboHitDamage = 35f;
+            rig.Config.ImpaleDamage = 65f;
+
+            CapsuleCollider playerCol = rig.PlayerRoot.AddComponent<CapsuleCollider>();
+            playerCol.radius = 0.4f;
+            playerCol.height = 2.0f;
+            playerCol.center = new Vector3(0f, 1.0f, 0f);
+            TestDamageableReceiver receiver = rig.PlayerRoot.AddComponent<TestDamageableReceiver>();
+
+            Assert.That(rig.Director.ForceStartHuntAmbush(), Is.True);
+            StepAgent(rig.Agent, 2.2f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisChaseState>());
+
+            // 1. Standing at AttackStopDistance (1.55m) -> SlashCombo (X-attack) hits TWICE (2 distinct windows)
+            rig.Agent.transform.position = Vector3.zero;
+            rig.Agent.transform.rotation = Quaternion.identity;
+            rig.PlayerRoot.transform.position = new Vector3(0f, 0f, rig.Config.AttackStopDistance);
+            Physics.SyncTransforms();
+
+            StepAgent(rig.Agent, 0.1f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisCombatAttackState>());
+            Assert.That(((NemesisCombatAttackState)rig.Agent.CurrentState).IsSlashCombo, Is.True);
+
+            rig.Agent.Animator.OnMeleeHitWindowOpen();
+            StepAgent(rig.Agent, 0.1f);
+            rig.Agent.Animator.OnMeleeHitWindowClose();
+            Assert.That(receiver.HitCount, Is.EqualTo(1), "First X-slash window must hit standing player at AttackStopDistance.");
+            Assert.That(receiver.TotalDamageReceived, Is.EqualTo(35f).Within(0.01f));
+
+            rig.Agent.Animator.OnMeleeHitWindowOpen();
+            StepAgent(rig.Agent, 0.1f);
+            rig.Agent.Animator.OnMeleeHitWindowClose();
+            Assert.That(receiver.HitCount, Is.EqualTo(2), "Second X-slash window must hit standing player at AttackStopDistance.");
+            Assert.That(receiver.TotalDamageReceived, Is.EqualTo(70f).Within(0.01f));
+
+            // Finish SlashCombo + cooldown -> returns to Chase
+            rig.Agent.Animator.OnMeleeAttackFinished();
+            StepAgent(rig.Agent, rig.Config.AttackCooldown + 0.15f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisChaseState>());
+
+            // 2. Standing at 2.65m (> SlashComboRange 2.25m, <= ImpaleRange 3.15m) -> Impale hits ONCE for 65 dmg!
+            rig.PlayerRoot.transform.position = new Vector3(0f, 0f, 2.65f);
+            Physics.SyncTransforms();
+            StepAgent(rig.Agent, 0.1f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisCombatAttackState>());
+            Assert.That(((NemesisCombatAttackState)rig.Agent.CurrentState).IsSlashCombo, Is.False);
+
+            rig.Agent.Animator.OnMeleeHitWindowOpen();
+            StepAgent(rig.Agent, 0.1f);
+            rig.Agent.Animator.OnMeleeHitWindowClose();
+            Assert.That(receiver.HitCount, Is.EqualTo(3), "Impale must reliably hit at 2.65m.");
+            Assert.That(receiver.TotalDamageReceived, Is.EqualTo(135f).Within(0.01f));
+
+            // 3. Solid wall between Nemesis and player -> strike must deal ZERO damage
+            GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _createdObjects.Add(wall);
+            wall.layer = 8; // Walls
+            wall.transform.position = new Vector3(0f, 1.5f, 1.2f);
+            wall.transform.localScale = new Vector3(4f, 4f, 0.4f);
+            Physics.SyncTransforms();
+
+            rig.Agent.Animator.OnMeleeHitWindowOpen();
+            StepAgent(rig.Agent, 0.1f);
+            rig.Agent.Animator.OnMeleeHitWindowClose();
+            Assert.That(receiver.HitCount, Is.EqualTo(3), "Solid wall must block melee strike.");
         }
 
         [Test]
@@ -683,6 +767,41 @@ namespace Failsafe.Enemies.Tests.Editor
             Assert.That(agent, Is.Not.Null);
             Assert.That(agent.Config, Is.EqualTo(config));
             Assert.That(agentPrefab.GetComponentsInChildren<MeleeHitbox>(true).Length, Is.EqualTo(4), "All 4 blade arms must carry MeleeHitbox.");
+
+            // Sample Nemesis_Attack_Impale at peak extension (f20) on a temporary instance and verify all 4 blade
+            // hitboxes extend forward along +Z past 2.15m so Impale reliably reaches a player standing at AttackStopDistance+!
+            GameObject instance = (GameObject)PrefabUtility.InstantiatePrefab(agentPrefab);
+            _createdObjects.Add(instance);
+            instance.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            Transform modelRoot = instance.transform.Find("Model");
+            Assert.That(modelRoot, Is.Not.Null);
+            AnimationClip impaleClip = stateMap["Nemesis_Attack_Impale"].motion as AnimationClip;
+            Assert.That(impaleClip, Is.Not.Null);
+            impaleClip.SampleAnimation(modelRoot.gameObject, impaleClip.length * (20f / 45f));
+
+            MeleeHitbox[] instHitboxes = instance.GetComponentsInChildren<MeleeHitbox>(true);
+            float maxBladeForwardZ = 0f;
+            for (int i = 0; i < instHitboxes.Length; i++)
+            {
+                CapsuleCollider cap = instHitboxes[i].GetComponent<CapsuleCollider>();
+                Vector3 scale = cap.transform.lossyScale;
+                float axisScale = Mathf.Abs(scale[cap.direction]);
+                float radScale = Mathf.Max(Mathf.Abs(scale[(cap.direction + 1) % 3]), Mathf.Abs(scale[(cap.direction + 2) % 3]));
+                float worldRadius = cap.radius * radScale;
+                Vector3 localAxis = cap.direction == 0 ? Vector3.right : (cap.direction == 1 ? Vector3.up : Vector3.forward);
+                float halfSeg = Mathf.Max(0f, cap.height * axisScale * 0.5f - worldRadius);
+                Vector3 center = cap.transform.TransformPoint(cap.center);
+                Vector3 worldAxis = cap.transform.rotation * localAxis;
+                Vector3 endA = center - worldAxis * halfSeg;
+                Vector3 endB = center + worldAxis * halfSeg;
+                float tipZ = Mathf.Max(endA.z, endB.z) + worldRadius;
+                maxBladeForwardZ = Mathf.Max(maxBladeForwardZ, tipZ);
+            }
+
+            Assert.That(maxBladeForwardZ, Is.GreaterThanOrEqualTo(2.15f),
+                $"Impale blade hitboxes must reach >= 2.15m forward at peak stab (measured {maxBladeForwardZ:F2}m).");
+            Assert.That(config.AttackStopDistance, Is.GreaterThanOrEqualTo(1.50f),
+                "AttackStopDistance must prevent Nemesis from clipping into the player's camera.");
 
             GameObject directorPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(NemesisAssetBuilder.DirectorPrefabPath);
             Assert.That(directorPrefab, Is.Not.Null, "NemesisDirector.prefab must exist.");
