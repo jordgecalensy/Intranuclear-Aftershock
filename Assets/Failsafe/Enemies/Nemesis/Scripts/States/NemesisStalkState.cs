@@ -176,10 +176,15 @@ namespace Failsafe.Enemies.Nemesis.States
         {
             // Deepen stealth only for longer off-screen relocations (> 2.5m); short corner step-outs stay in subtle Predator silhouette.
             bool offscreenSprint = !noticed && Vector3.Distance(_ctx.Transform.position, destination) > 2.5f;
+            bool retreatingFromClosePlayer = distToPlayer < _ctx.Config.CoverMinPlayerDistance;
             float desiredCloak = offscreenSprint ? _ctx.Config.OffscreenRelocateCloakAmount : _ctx.Config.StalkCloakAmount;
             _ctx.Cloak?.FadeCloakTo(desiredCloak, 0.3f);
 
-            float moveSpeed = offscreenSprint ? _ctx.Config.OffscreenCatchUpSpeed : _ctx.Config.StalkCloseSpeed;
+            float moveSpeed = offscreenSprint
+                ? _ctx.Config.OffscreenCatchUpSpeed
+                : (retreatingFromClosePlayer
+                    ? Mathf.Max(_ctx.Config.StalkCloseSpeed, _ctx.Config.OffscreenCatchUpSpeed * 0.9f)
+                    : _ctx.Config.StalkCloseSpeed);
             _repathCooldown -= dt;
             if (_repathCooldown <= 0f)
             {

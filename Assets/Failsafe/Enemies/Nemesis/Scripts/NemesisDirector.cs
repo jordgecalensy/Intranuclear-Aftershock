@@ -494,6 +494,11 @@ namespace Failsafe.Enemies.Nemesis
 
             float[] yawOffsets = { 0f, 22f, -22f, 45f, -45f, 70f, -70f };
             float[] distances = { midDist, maxDist, minDist };
+            Vector3 playerEye = _playerCamera != null
+                ? _playerCamera.transform.position
+                : playerTransform.position + Vector3.up * 1.65f;
+            bool hasFallbackNavPos = false;
+            Vector3 fallbackNavPos = Vector3.zero;
 
             for (int d = 0; d < distances.Length; d++)
             {
@@ -518,10 +523,37 @@ namespace Failsafe.Enemies.Nemesis
                         continue;
                     }
 
+                    if (!behindPlayer && _config != null)
+                    {
+                        if (!hasFallbackNavPos)
+                        {
+                            hasFallbackNavPos = true;
+                            fallbackNavPos = hit.position;
+                        }
+
+                        // Prefer an unobstructed spot right in front of the player for Hunt Ambush
+                        if (!NemesisCoverPeekSolver.HasClearWorldHeadSight(
+                            hit.position + Vector3.up * 1.6f,
+                            playerEye,
+                            _config.ObstructionMask,
+                            _pooledAgent != null ? _pooledAgent.transform : null,
+                            playerTransform))
+                        {
+                            continue;
+                        }
+                    }
+
                     spawnPos = hit.position;
                     spawnRot = LookRotationFlat(playerTransform.position - spawnPos);
                     return true;
                 }
+            }
+
+            if (hasFallbackNavPos)
+            {
+                spawnPos = fallbackNavPos;
+                spawnRot = LookRotationFlat(playerTransform.position - spawnPos);
+                return true;
             }
 
             spawnPos = playerTransform.position + baseDir * minDist;

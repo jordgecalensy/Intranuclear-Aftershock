@@ -65,9 +65,10 @@ namespace Failsafe.Enemies.Nemesis.States
             if (player != null)
                 _ctx.Movement?.LookAt(player.position);
 
+            bool closeThreat = _ctx.Gaze != null && _ctx.Gaze.IsPlayerInCloseProximity;
             if (!empSuppressed &&
                 _ctx.Gaze != null &&
-                _ctx.Gaze.SustainedGazeSeconds >= _ctx.Config.GazeSecondsBeforeFlashCharge)
+                (closeThreat || _ctx.Gaze.SustainedGazeSeconds >= _ctx.Config.GazeSecondsBeforeFlashCharge))
             {
                 ShouldTriggerFlash = true;
                 return;

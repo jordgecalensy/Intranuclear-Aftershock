@@ -81,6 +81,7 @@ namespace Failsafe.Enemies.Nemesis.States
 
                 if (_ctx.Config.AbortFlashChargeOnLookAway &&
                     _ctx.Gaze != null &&
+                    !_ctx.Gaze.IsPlayerInCloseProximity &&
                     !_ctx.Gaze.IsPlayerStaring &&
                     !_ctx.Gaze.IsPlayerNoticing)
                 {
@@ -155,7 +156,8 @@ namespace Failsafe.Enemies.Nemesis.States
                 _ctx.Config.FlashBlindDuration,
                 _ctx.Config.FlashRequireLineOfSight,
                 _ctx.Config.ObstructionMask,
-                _ctx.Transform);
+                _ctx.Transform,
+                _ctx.Config.CloseProximityFlashDistance);
 
             _ctx.Agent.NotifyProvocationTriggered();
             _ctx.Cloak?.FadeCloakTo(1f, 0.3f);

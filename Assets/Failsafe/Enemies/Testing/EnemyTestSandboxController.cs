@@ -511,7 +511,7 @@ namespace Failsafe.Enemies.Testing
                 float cloak = agent.Cloak != null ? agent.Cloak.CloakAmount : 0f;
                 bool emp = agent.Cloak != null && agent.Cloak.IsCloakSuppressedByEmp;
                 string gazeInfo = agent.Gaze != null
-                    ? $"Notice={agent.Gaze.NoticeHoldSeconds:0.00}s/{cfg?.GazeNoticeConfirmSeconds ?? 0.55f:0.0}s Stare={agent.Gaze.IsPlayerStaring} Focus={agent.Gaze.SustainedGazeSeconds:0.00}s/{cfg?.GazeSecondsBeforeFlashCharge ?? 1.6f:0.0}s Dist={agent.Gaze.DistanceToPlayer:0.1}m"
+                    ? $"Notice={agent.Gaze.NoticeHoldSeconds:0.00}s/{cfg?.GazeNoticeConfirmSeconds ?? 0.55f:0.0}s Stare={agent.Gaze.IsPlayerStaring} Close={agent.Gaze.IsPlayerInCloseProximity} Focus={agent.Gaze.SustainedGazeSeconds:0.00}s/{cfg?.GazeSecondsBeforeFlashCharge ?? 1.6f:0.0}s Dist={agent.Gaze.DistanceToPlayer:0.1}m"
                     : "n/a";
                 GUILayout.Label($"Cloak: {cloak:0.00} | EMP: {emp} | HuntLeft: {agent.HuntRemainingSeconds:0.1}s", _smallLabelStyle);
                 GUILayout.Label($"Gaze: {gazeInfo}", _smallLabelStyle);

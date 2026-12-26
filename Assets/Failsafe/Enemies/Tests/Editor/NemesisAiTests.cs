@@ -135,6 +135,89 @@ namespace Failsafe.Enemies.Tests.Editor
         }
 
         [Test]
+        public void Recon_PlayerApproachesPointBlank_ImmediatelyUncloaksAndFlashes_AndNextVisitSpawnsHunt()
+        {
+            var rig = CreateTestRig();
+            rig.Config.ProvocationsBeforeHunt = 2;
+            rig.Config.CloseProximityFlashDistance = 4.2f;
+            Assert.That(rig.Config.TransformImmediatelyOnFinalProvocation, Is.False);
+            Assert.That(rig.Config.AbortFlashChargeOnLookAway, Is.False);
+
+            // Visit 1: player walks right up point-blank (1.5m) facing away from Nemesis -> must NOT ignore or vanish silently!
+            Assert.That(rig.Director.ForceNextEncounter(), Is.True);
+            StepAgent(rig.Agent, 2.0f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisStalkState>());
+
+            rig.PlayerRoot.transform.position = rig.Agent.transform.position + Vector3.forward * 1.5f;
+            rig.PlayerCamera.transform.rotation = Quaternion.LookRotation(Vector3.forward); // looking away!
+            StepAgent(rig.Agent, 0.15f);
+
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisFlashEscapeState>(),
+                "Walking point-blank up to Nemesis must immediately trigger uncloak + flash escape instead of ignoring the player.");
+
+            // Must NOT abort flash charge even while player is looking away
+            StepAgent(rig.Agent, 4.0f);
+            Assert.That(rig.Director.ProvocationCount, Is.EqualTo(1));
+            Assert.That(rig.Agent.IsVisitActive, Is.False);
+
+            // Visit 2 (final provocation 2/2): still flashes and vanishes, activating Hunt Mode for the NEXT visit
+            Assert.That(rig.Director.ForceNextEncounter(), Is.True);
+            StepAgent(rig.Agent, 2.0f);
+            rig.PlayerRoot.transform.position = rig.Agent.transform.position + Vector3.forward * 2.0f;
+            StepAgent(rig.Agent, 0.15f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisFlashEscapeState>(),
+                "Final provocation must still play flash escape and vanish.");
+
+            StepAgent(rig.Agent, 4.0f);
+            Assert.That(rig.Director.ProvocationCount, Is.EqualTo(2));
+            Assert.That(rig.Director.IsHuntMode, Is.True);
+            Assert.That(rig.Agent.IsVisitActive, Is.False);
+
+            // Next visit spawns right in front of the player in Hunt Ambush!
+            Assert.That(rig.Director.ForceNextEncounter(), Is.True);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisAmbushState>());
+        }
+
+        [Test]
+        public void PointBlankGazeAndProximity_HandlesCloseTorsoStare_AndRespectsWallsAndFloors()
+        {
+            var rig = CreateTestRig();
+            rig.Config.ObstructionMask = 1 << 8; // Walls
+            rig.Config.CloseProximityFlashDistance = 4.2f;
+
+            rig.Agent.gameObject.SetActive(true);
+            rig.Agent.transform.position = new Vector3(0f, 0f, 1.0f);
+
+            // Standing 1.0m away looking straight horizontally at y=1.65m (between 1.45m chest and 2.05m head)
+            rig.PlayerRoot.transform.position = Vector3.zero;
+            rig.PlayerCamera.transform.localPosition = new Vector3(0f, 1.65f, 0f);
+            rig.PlayerCamera.transform.rotation = Quaternion.LookRotation(Vector3.forward);
+            Physics.SyncTransforms();
+
+            rig.Agent.Gaze.Tick(rig.Config, 0.1f);
+            Assert.That(rig.Agent.Gaze.IsPlayerStaring, Is.True, "Staring straight at Nemesis's torso at 1m must still register as staring.");
+            Assert.That(rig.Agent.Gaze.IsPlayerInCloseProximity, Is.True);
+
+            // Player on 2nd-floor balcony (y = 3.5m) right above Nemesis (y = 0m) -> must NOT trigger close proximity
+            rig.PlayerRoot.transform.position = new Vector3(0f, 3.5f, 1.0f);
+            Physics.SyncTransforms();
+            rig.Agent.Gaze.Tick(rig.Config, 0.1f);
+            Assert.That(rig.Agent.Gaze.IsPlayerInCloseProximity, Is.False, "Different floor must not trigger close proximity.");
+
+            // Solid wall between player and Nemesis at 2.0m -> must NOT trigger close proximity
+            rig.PlayerRoot.transform.position = new Vector3(0f, 0f, -1.0f);
+            GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _createdObjects.Add(wall);
+            wall.layer = 8; // Walls
+            wall.transform.position = new Vector3(0f, 1.5f, 0f);
+            wall.transform.localScale = new Vector3(4f, 4f, 0.4f);
+            Physics.SyncTransforms();
+
+            rig.Agent.Gaze.Tick(rig.Config, 0.1f);
+            Assert.That(rig.Agent.Gaze.IsPlayerInCloseProximity, Is.False, "Solid wall must block point-blank proximity trigger.");
+        }
+
+        [Test]
         public void CoverPeekSolver_FindsCornerWithConcealedBodyAndClearHeadSight()
         {
             var config = ScriptableObject.CreateInstance<NemesisConfig>();
@@ -336,6 +419,28 @@ namespace Failsafe.Enemies.Tests.Editor
         }
 
         [Test]
+        public void Recon_LookingAwayDuringFlashCharge_ByDefaultDoesNotAbortFlash()
+        {
+            var rig = CreateTestRig();
+            rig.Config.GazeSecondsBeforeFlashCharge = 1.0f;
+            Assert.That(rig.Config.AbortFlashChargeOnLookAway, Is.False,
+                "Flash charge must not abort on look-away by default.");
+
+            Assert.That(rig.Director.ForceStartReconEncounter(), Is.True);
+            StepAgent(rig.Agent, 2.0f);
+
+            FaceCameraAt(rig.PlayerCamera.transform, rig.Agent.transform.position + Vector3.up * 1.45f);
+            StepAgent(rig.Agent, 1.3f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisFlashEscapeState>());
+
+            // Player immediately looks completely away mid-charge -> flash STILL completes, increments provocation, and vanishes!
+            rig.PlayerCamera.transform.rotation = Quaternion.LookRotation(-(rig.Agent.transform.position - rig.PlayerCamera.transform.position).normalized);
+            StepAgent(rig.Agent, 4.5f);
+            Assert.That(rig.Director.ProvocationCount, Is.EqualTo(1));
+            Assert.That(rig.Agent.IsVisitActive, Is.False);
+        }
+
+        [Test]
         public void Recon_LookingAwayDuringFlashCharge_AbortsChargeWithoutProvocation()
         {
             var rig = CreateTestRig();
@@ -387,34 +492,33 @@ namespace Failsafe.Enemies.Tests.Editor
             rig.Config.InitialLockoutSeconds = 0f;
             rig.Config.ReconVisitCooldownSeconds = 0f;
             rig.Config.ProvocationsBeforeHunt = 3;
-            rig.Config.TransformImmediatelyOnFinalProvocation = true;
             rig.Config.GazeSecondsBeforeFlashCharge = 0.5f;
             rig.Config.HuntReturnIntervalMin = 2.0f;
             rig.Config.HuntReturnIntervalMax = 2.0f;
             rig.Config.HuntChaseDuration = 5.0f;
 
-            // Provocations 1 and 2: FlashEscape + vanish
-            for (int i = 0; i < 2; i++)
+            // Provocations 1, 2, AND 3 all play FlashEscape and vanish; provocation 3/3 arms Hunt Mode for the NEXT encounter
+            for (int i = 0; i < 3; i++)
             {
                 Assert.That(rig.Director.ForceNextEncounter(), Is.True);
                 StepAgent(rig.Agent, 2.0f);
                 FaceCameraAt(rig.PlayerCamera.transform, rig.Agent.transform.position + Vector3.up * 1.45f);
                 StepAgent(rig.Agent, 6.0f);
                 Assert.That(rig.Director.ProvocationCount, Is.EqualTo(i + 1));
-                Assert.That(rig.Director.IsHuntMode, Is.False);
+                Assert.That(rig.Agent.IsVisitActive, Is.False, "Nemesis must flash and vanish on provocation " + (i + 1));
+                Assert.That(rig.Director.IsHuntMode, Is.EqualTo(i == 2));
             }
 
             Assert.That(rig.ThreatRegistry.HasActiveThreat(out _), Is.False, "No active threat between visits.");
 
-            // Provocation 3: instead of another flash escape, immediately transforms into Ambush -> Hunt!
-            Assert.That(rig.Director.ForceNextEncounter(), Is.True);
-            StepAgent(rig.Agent, 2.0f);
-            FaceCameraAt(rig.PlayerCamera.transform, rig.Agent.transform.position + Vector3.up * 1.45f);
-            StepAgent(rig.Agent, 0.8f);
-
-            Assert.That(rig.Director.ProvocationCount, Is.EqualTo(3));
-            Assert.That(rig.Director.IsHuntMode, Is.True);
+            // Next encounter (via hunt return timer) spawns in front of the player in Hunt Ambush!
+            rig.Director.Tick(2.5f);
+            Assert.That(rig.Agent.IsVisitActive, Is.True);
             Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisAmbushState>());
+            Vector3 camForwardFlat = rig.PlayerCamera.transform.forward;
+            camForwardFlat.y = 0f;
+            float inFrontDot = Vector3.Dot(camForwardFlat.normalized, (rig.Agent.transform.position - rig.PlayerRoot.transform.position).normalized);
+            Assert.That(inFrontDot, Is.GreaterThan(0.2f), "Hunt Ambush must spawn in front of the player camera.");
             Assert.That(rig.ThreatRegistry.HasActiveThreat(out string reason), Is.True, "Hunt ambush must block checkpoint saves.");
             Assert.That(reason, Does.Contain("Nemesis"));
 

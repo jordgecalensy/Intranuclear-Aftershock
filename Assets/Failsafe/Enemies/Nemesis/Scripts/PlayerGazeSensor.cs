@@ -10,6 +10,9 @@ namespace Failsafe.Enemies.Nemesis
     /// </summary>
     public sealed class PlayerGazeSensor : MonoBehaviour
     {
+        private const float BodyAngularRadiusMeters = 0.42f;
+        private const float CloseProximityMaxVerticalDelta = 2.4f;
+
         [SerializeField] private Transform[] _visibilitySamplePoints;
 
         private PlayerView _playerView;
@@ -18,6 +21,7 @@ namespace Failsafe.Enemies.Nemesis
 
         public bool IsPlayerNoticing { get; private set; }
         public bool IsPlayerStaring { get; private set; }
+        public bool IsPlayerInCloseProximity { get; private set; }
         public float NoticeHoldSeconds { get; private set; }
         public float SustainedGazeSeconds { get; private set; }
         public bool HasConfirmedSpot { get; private set; }
@@ -41,6 +45,7 @@ namespace Failsafe.Enemies.Nemesis
         {
             IsPlayerNoticing = false;
             IsPlayerStaring = false;
+            IsPlayerInCloseProximity = false;
             NoticeHoldSeconds = 0f;
             SustainedGazeSeconds = 0f;
             HasConfirmedSpot = false;
@@ -56,6 +61,7 @@ namespace Failsafe.Enemies.Nemesis
             {
                 IsPlayerNoticing = false;
                 IsPlayerStaring = false;
+                IsPlayerInCloseProximity = false;
                 DecayGaze(config.GazeDecayRate, deltaTime);
                 HasConfirmedSpot = NoticeHoldSeconds >= config.GazeNoticeConfirmSeconds;
                 return;
@@ -64,6 +70,8 @@ namespace Failsafe.Enemies.Nemesis
             Vector3 camPos = _playerCamera.transform.position;
             Vector3 camForward = _playerCamera.transform.forward;
             DistanceToPlayer = Vector3.Distance(camPos, transform.position);
+
+            IsPlayerInCloseProximity = EvaluateCloseProximity(camPos, config);
 
             if (DistanceToPlayer > config.GazeDetectionMaxDistance)
             {
@@ -137,14 +145,27 @@ namespace Failsafe.Enemies.Nemesis
                     if (stared)
                         return;
                 }
-
-                return;
+            }
+            else
+            {
+                // Fallback sample points (chest + head heights) when no explicit sample transforms are assigned.
+                CheckSinglePoint(camPos, camForward, transform.position + Vector3.up * 1.45f, noticeHalfAngle, focusHalfAngle, obstructionMask, ref noticed, ref stared);
+                if (!stared)
+                    CheckSinglePoint(camPos, camForward, transform.position + Vector3.up * 2.05f, noticeHalfAngle, focusHalfAngle, obstructionMask, ref noticed, ref stared);
             }
 
-            // Fallback sample points (chest + head heights) when no explicit sample transforms are assigned.
-            CheckSinglePoint(camPos, camForward, transform.position + Vector3.up * 1.45f, noticeHalfAngle, focusHalfAngle, obstructionMask, ref noticed, ref stared);
+            // Dynamic vertical body-capsule point closest to the player's camera ray:
+            // prevents point-blank blindness when the player stands 1-2m away looking straight at Nemesis's torso
+            // between the discrete chest and head bone markers.
             if (!stared)
-                CheckSinglePoint(camPos, camForward, transform.position + Vector3.up * 2.05f, noticeHalfAngle, focusHalfAngle, obstructionMask, ref noticed, ref stared);
+            {
+                Vector3 closestBodyPoint = GetClosestPointOnBodySegmentToRay(
+                    camPos,
+                    camForward,
+                    transform.position + Vector3.up * 0.85f,
+                    transform.position + Vector3.up * 2.10f);
+                CheckSinglePoint(camPos, camForward, closestBodyPoint, noticeHalfAngle, focusHalfAngle, obstructionMask, ref noticed, ref stared);
+            }
         }
 
         private void CheckSinglePoint(
@@ -162,22 +183,92 @@ namespace Failsafe.Enemies.Nemesis
             if (dist < 0.01f)
                 return;
 
+            // Apparent angular half-width of Nemesis's physical chassis (0.42m radius):
+            // negligible at stalking range (+1.6 deg at 15m), prevents false cone miss at point-blank (<3m).
+            float bodyBoostDeg = Mathf.Atan(BodyAngularRadiusMeters / Mathf.Max(0.35f, dist)) * Mathf.Rad2Deg;
+            float effectiveNoticeAngle = noticeHalfAngle + bodyBoostDeg;
+            float effectiveFocusAngle = focusHalfAngle + bodyBoostDeg;
+
             float angle = Vector3.Angle(camForward, toPoint / dist);
-            if (angle > noticeHalfAngle)
+            if (angle > effectiveNoticeAngle)
                 return;
 
-            if (Physics.Raycast(camPos, toPoint / dist, out RaycastHit hit, dist, obstructionMask, QueryTriggerInteraction.Ignore))
+            if (!HasClearSegmentToPoint(camPos, samplePos, obstructionMask))
+                return;
+
+            noticed = true;
+            if (angle <= effectiveFocusAngle)
+                stared = true;
+        }
+
+        private bool EvaluateCloseProximity(Vector3 camPos, NemesisConfig config)
+        {
+            float closeRadius = config.CloseProximityFlashDistance;
+            if (closeRadius <= 0.01f)
+                return false;
+
+            Transform player = PlayerTransform;
+            Vector3 playerPos = player != null ? player.position : camPos;
+
+            float dx = playerPos.x - transform.position.x;
+            float dz = playerPos.z - transform.position.z;
+            if (dx * dx + dz * dz > closeRadius * closeRadius)
+                return false;
+
+            // Do not false-trigger when player is on a different floor directly above/below Nemesis
+            if (Mathf.Abs(playerPos.y - transform.position.y) > CloseProximityMaxVerticalDelta)
+                return false;
+
+            // Require clear unobstructed line of sight to chest or head so walking behind a solid wall does not trigger
+            Vector3 chestPos = transform.position + Vector3.up * 1.45f;
+            Vector3 headPos = transform.position + Vector3.up * Mathf.Max(1.6f, config.HeadEyeHeight);
+            return HasClearSegmentToPoint(camPos, chestPos, config.ObstructionMask) ||
+                   HasClearSegmentToPoint(camPos, headPos, config.ObstructionMask);
+        }
+
+        private bool HasClearSegmentToPoint(Vector3 from, Vector3 to, LayerMask obstructionMask)
+        {
+            Vector3 delta = to - from;
+            float dist = delta.magnitude;
+            if (dist < 0.01f)
+                return true;
+
+            if (Physics.Raycast(from, delta / dist, out RaycastHit hit, dist, obstructionMask, QueryTriggerInteraction.Ignore))
             {
                 Transform playerRoot = PlayerTransform;
                 bool hitSelf = hit.transform.IsChildOf(transform);
                 bool hitPlayer = playerRoot != null && hit.transform.IsChildOf(playerRoot);
                 if (!hitSelf && !hitPlayer)
-                    return;
+                    return false;
             }
 
-            noticed = true;
-            if (angle <= focusHalfAngle)
-                stared = true;
+            return true;
+        }
+
+        private static Vector3 GetClosestPointOnBodySegmentToRay(Vector3 rayOrigin, Vector3 rayDir, Vector3 segA, Vector3 segB)
+        {
+            Vector3 seg = segB - segA;
+            float segLenSq = seg.sqrMagnitude;
+            if (segLenSq < 0.0001f)
+                return segA;
+
+            Vector3 r = segA - rayOrigin;
+            float b = Vector3.Dot(seg, rayDir);
+            float c = Vector3.Dot(seg, r);
+            float f = Vector3.Dot(rayDir, r);
+            float denom = segLenSq - b * b;
+
+            float s;
+            if (denom > 0.0001f)
+            {
+                s = Mathf.Clamp01((b * f - c) / denom);
+            }
+            else
+            {
+                s = 0.5f;
+            }
+
+            return segA + seg * s;
         }
 
         private void DecayGaze(float decayRate, float deltaTime)

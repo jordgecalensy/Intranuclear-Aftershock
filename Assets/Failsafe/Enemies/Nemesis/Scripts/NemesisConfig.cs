@@ -20,8 +20,8 @@ namespace Failsafe.Enemies.Nemesis
         [Tooltip("Сколько вспышек нужно стриггерить игроку, чтобы Немезида перешла в режим охоты.")]
         [Min(1)] public int ProvocationsBeforeHunt = 3;
 
-        [Tooltip("На финальной (N-й) провокации вместо ещё одной вспышки-побега Немезида сразу трансформируется на месте и переходит в атаку.")]
-        public bool TransformImmediatelyOnFinalProvocation = true;
+        [Tooltip("Если включено: на финальной (N-й) провокации вместо вспышки-побега Немезида сразу трансформируется на месте. По умолчанию выключено: на 3/3 тоже даёт вспышку и пропадает, а в Hunt появляется со следующего визита спереди.")]
+        public bool TransformImmediatelyOnFinalProvocation = false;
 
         [Tooltip("Через сколько секунд Немезида возвращается в режиме охоты (независимо от триггер-зон).")]
         [Min(1f)] public float HuntReturnIntervalMin = 25f;
@@ -78,8 +78,10 @@ namespace Failsafe.Enemies.Nemesis
         [Min(0.2f)] public float GazeSecondsBeforeFlashCharge = 1.6f;
         [Tooltip("Скорость спада шкалы взгляда, когда игрок отвернулся (сек/сек).")]
         [Min(0f)] public float GazeDecayRate = 1.1f;
-        [Tooltip("Если игрок отвернулся во время Flash_Charge, прервать зарядку и уйти в стелс без вспышки.")]
-        public bool AbortFlashChargeOnLookAway = true;
+        [Tooltip("Если включено: при отведении взгляда во время Flash_Charge зарядка прерывается. По умолчанию выключено: начатая вспышка всегда доводится до конца.")]
+        public bool AbortFlashChargeOnLookAway = false;
+        [Tooltip("Дистанция в упор (м): если игрок подошёл так близко в прямой видимости на том же этаже, Немезида мгновенно срывает стелс и даёт вспышку (или сразу трансформируется в охоту на 3-й провокации).")]
+        [Min(1f)] public float CloseProximityFlashDistance = 4.2f;
 
         [Header("Chest Flash Emitter (Fast Uncloak + Burst)")]
         [Tooltip("Ускорение анимации зарядки вспышки (2.1x ≈ 1.15с вместо 2.4с).")]

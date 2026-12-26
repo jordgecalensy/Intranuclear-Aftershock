@@ -174,7 +174,8 @@ namespace Failsafe.Scripts.EffectSystem
             float duration,
             bool requireLineOfSight = false,
             LayerMask obstructionMask = default,
-            Transform ignoreSourceRoot = null)
+            Transform ignoreSourceRoot = null,
+            float closeProximityAlwaysFlashRadius = 0f)
         {
             var player = Object.FindFirstObjectByType<PlayerView>();
             if (player == null || player.PlayerCamera == null || PlayerScreenScript.IsCameraFullScreen)
@@ -184,7 +185,10 @@ namespace Failsafe.Scripts.EffectSystem
             if (camera == null || !camera.isActiveAndEnabled)
                 return false;
 
-            if (!IsPointInCameraView(camera, origin, radius))
+            bool inView = IsPointInCameraView(camera, origin, radius);
+            float distToCamera = Vector3.Distance(origin, camera.transform.position);
+            bool inCloseProximity = closeProximityAlwaysFlashRadius > 0.01f && distToCamera <= closeProximityAlwaysFlashRadius;
+            if (!inView && !inCloseProximity)
                 return false;
 
             Transform playerRoot = player.PlayerTransform != null ? player.PlayerTransform : player.transform;
@@ -195,7 +199,8 @@ namespace Failsafe.Scripts.EffectSystem
             if (!camera.TryGetComponent(out ScreenFlashEffect effect))
                 effect = camera.gameObject.AddComponent<ScreenFlashEffect>();
 
-            effect.Play(duration);
+            float effectiveDuration = inView ? duration : duration * 0.75f;
+            effect.Play(effectiveDuration);
             return true;
         }
 

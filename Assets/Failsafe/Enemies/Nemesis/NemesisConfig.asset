@@ -15,7 +15,7 @@ MonoBehaviour:
   InitialLockoutSeconds: 300
   ReconVisitCooldownSeconds: 45
   ProvocationsBeforeHunt: 3
-  TransformImmediatelyOnFinalProvocation: 1
+  TransformImmediatelyOnFinalProvocation: 0
   HuntReturnIntervalMin: 25
   HuntReturnIntervalMax: 45
   ReconSpawnMinDistance: 11
@@ -49,7 +49,8 @@ MonoBehaviour:
   EvadeStealthDuration: 4.5
   GazeSecondsBeforeFlashCharge: 1.6
   GazeDecayRate: 1.1
-  AbortFlashChargeOnLookAway: 1
+  AbortFlashChargeOnLookAway: 0
+  CloseProximityFlashDistance: 4.2
   FlashChargeAnimSpeed: 2.1
   FlashFireAnimSpeed: 1.4
   FlashBlindRadius: 22

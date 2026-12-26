@@ -463,8 +463,37 @@ namespace Failsafe.Enemies.Nemesis
             _disabledState = new NemesisDisabledState(_stateContext);
 
             // Recon branch
+            bool IsPointBlankCornered()
+            {
+                bool empSuppressed = _cloak != null && _cloak.IsCloakSuppressedByEmp;
+                return !empSuppressed && _gaze != null && _gaze.IsPlayerInCloseProximity;
+            }
+
+            void EscalateOnSpotToHunt()
+            {
+                _isHuntEncounter = true;
+                _huntRemainingSeconds = Mathf.Max(1f, _config.HuntChaseDuration);
+                NotifyProvocationTriggered();
+            }
+
+            _appearState.AddTransition(
+                _ambushState,
+                () => IsPointBlankCornered() &&
+                      ShouldTransformOnProvocation != null &&
+                      ShouldTransformOnProvocation(),
+                EscalateOnSpotToHunt,
+                priority: 30);
+            _appearState.AddTransition(_flashEscapeState, IsPointBlankCornered, priority: 25);
             _appearState.AddTransition(_stalkState, () => _appearState.IsFinished, priority: 10);
 
+            _stalkState.AddTransition(
+                _ambushState,
+                () => IsPointBlankCornered() &&
+                      ShouldTransformOnProvocation != null &&
+                      ShouldTransformOnProvocation(),
+                EscalateOnSpotToHunt,
+                priority: 35);
+            _stalkState.AddTransition(_flashEscapeState, IsPointBlankCornered, priority: 30);
             _stalkState.AddTransition(
                 _evadeStealthState,
                 () => _gaze != null && _gaze.HasConfirmedSpot,
@@ -476,12 +505,7 @@ namespace Failsafe.Enemies.Nemesis
                 () => _evadeStealthState.ShouldTriggerFlash &&
                       ShouldTransformOnProvocation != null &&
                       ShouldTransformOnProvocation(),
-                () =>
-                {
-                    _isHuntEncounter = true;
-                    _huntRemainingSeconds = Mathf.Max(1f, _config.HuntChaseDuration);
-                    NotifyProvocationTriggered();
-                },
+                EscalateOnSpotToHunt,
                 priority: 25);
             _evadeStealthState.AddTransition(
                 _flashEscapeState,
