@@ -1,0 +1,667 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Failsafe.Enemies.Nemesis;
+using Failsafe.Enemies.Nemesis.Editor;
+using Failsafe.Enemies.Nemesis.States;
+using Failsafe.Enemies.Testing;
+using Failsafe.Enemies.Testing.Editor;
+using Failsafe.GameSceneServices;
+using Failsafe.Player.View;
+using Failsafe.Scripts.Damage;
+using Failsafe.Scripts.EffectSystem;
+using Failsafe.Scripts.SaveSystem;
+using NUnit.Framework;
+using Unity.AI.Navigation;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.AI;
+using UnityEngine.SceneManagement;
+
+namespace Failsafe.Enemies.Tests.Editor
+{
+    public sealed class NemesisAiTests
+    {
+        private readonly List<UnityEngine.Object> _createdObjects = new List<UnityEngine.Object>();
+
+        [TearDown]
+        public void TearDown()
+        {
+            for (int i = _createdObjects.Count - 1; i >= 0; i--)
+            {
+                if (_createdObjects[i] != null)
+                    UnityEngine.Object.DestroyImmediate(_createdObjects[i]);
+            }
+
+            _createdObjects.Clear();
+        }
+
+        [Test]
+        public void PlayerGazeSensor_IsPointWithinCone_EvaluatesAnglesAndDistance()
+        {
+            Vector3 viewerPos = Vector3.zero;
+            Vector3 viewerForward = Vector3.forward;
+
+            Assert.That(PlayerGazeSensor.IsPointWithinCone(viewerPos, viewerForward, new Vector3(0f, 0f, 10f), 18f, 24f), Is.True);
+            Assert.That(PlayerGazeSensor.IsPointWithinCone(viewerPos, viewerForward, new Vector3(0f, 0f, -10f), 18f, 24f), Is.False);
+            Assert.That(PlayerGazeSensor.IsPointWithinCone(viewerPos, viewerForward, new Vector3(10f, 0f, 10f), 18f, 24f), Is.False);
+            Assert.That(PlayerGazeSensor.IsPointWithinCone(viewerPos, viewerForward, new Vector3(0f, 0f, 30f), 18f, 24f), Is.False);
+        }
+
+        [Test]
+        public void Recon_PlayerSpotsAndLooksAway_VanishesWithoutIncrementingProvocation()
+        {
+            var rig = CreateTestRig();
+            rig.Config.InitialLockoutSeconds = 0f;
+            rig.Config.EvadeStealthDuration = 3.0f;
+
+            Assert.That(rig.Director.TryTriggerReconFromZone(Vector3.zero), Is.True);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisAppearState>());
+
+            // Complete Stealth_Exit (1.80s) -> transitions to Stalk
+            StepAgent(rig.Agent, 2.0f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisStalkState>());
+            Assert.That(rig.ThreatRegistry.HasActiveThreat(out _), Is.False, "Passive stalking must not block checkpoints.");
+
+            // Brief glance (0.2s < GazeNoticeConfirmSeconds 0.55s) must NOT scare Nemesis away!
+            FaceCameraAt(rig.PlayerCamera.transform, rig.Agent.transform.position + Vector3.up * 1.45f);
+            StepAgent(rig.Agent, 0.2f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisStalkState>(),
+                "A brief glance must not trigger Nemesis to flee immediately.");
+
+            // Holding gaze past confirm threshold (0.55s) -> now enters EvadeStealth
+            StepAgent(rig.Agent, 0.5f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisEvadeStealthState>());
+
+            // Player turns away before flash threshold -> Nemesis finishes stealth and vanishes peacefully
+            rig.PlayerCamera.transform.rotation = Quaternion.LookRotation(-(rig.Agent.transform.position - rig.PlayerCamera.transform.position).normalized);
+            StepAgent(rig.Agent, 4.5f);
+
+            Assert.That(rig.Agent.IsVisitActive, Is.False);
+            Assert.That(rig.Director.ProvocationCount, Is.EqualTo(0));
+            Assert.That(rig.Director.IsHuntMode, Is.False);
+        }
+
+        [Test]
+        public void Recon_SustainedGazeTriggersFlashEscape_AndIncrementsProvocation()
+        {
+            var rig = CreateTestRig();
+            rig.Config.InitialLockoutSeconds = 0f;
+            rig.Config.GazeSecondsBeforeFlashCharge = 1.6f;
+
+            Assert.That(rig.Director.ForceStartReconEncounter(), Is.True);
+            StepAgent(rig.Agent, 2.0f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisStalkState>());
+
+            // Player locks gaze directly on Nemesis
+            FaceCameraAt(rig.PlayerCamera.transform, rig.Agent.transform.position + Vector3.up * 1.45f);
+            StepAgent(rig.Agent, 0.7f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisEvadeStealthState>());
+
+            // Hold gaze past 1.6s -> transitions into FlashEscape (Charging)
+            StepAgent(rig.Agent, 1.3f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisFlashEscapeState>());
+            var flashState = (NemesisFlashEscapeState)rig.Agent.CurrentState;
+            Assert.That(flashState.CurrentPhase, Is.EqualTo(NemesisFlashEscapeState.Phase.Charging));
+
+            // Keep staring through accelerated charge + flash fire + vanish -> ProvocationCount == 1
+            StepAgent(rig.Agent, 5.0f);
+            Assert.That(rig.Director.ProvocationCount, Is.EqualTo(1));
+            Assert.That(rig.Agent.IsVisitActive, Is.False);
+        }
+
+        [Test]
+        public void Recon_StaysCloakedDuringStalk_AndOnlyDecloaksWhenFlashing()
+        {
+            var rig = CreateTestRig();
+            rig.Config.StalkCloakAmount = 0.84f;
+            rig.Config.GazeSecondsBeforeFlashCharge = 0.8f;
+
+            Assert.That(rig.Director.ForceStartReconEncounter(), Is.True);
+            StepAgent(rig.Agent, 2.0f);
+
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisStalkState>());
+            Assert.That(rig.Agent.Cloak.CloakAmount, Is.GreaterThanOrEqualTo(0.80f),
+                "Nemesis must remain in optical stealth while stalking.");
+
+            // Player holds gaze -> Nemesis drops stealth (cloak -> 0) as she charges chest flash!
+            FaceCameraAt(rig.PlayerCamera.transform, rig.Agent.transform.position + Vector3.up * 1.45f);
+            StepAgent(rig.Agent, 1.2f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisFlashEscapeState>());
+            Assert.That(rig.Agent.Cloak.CloakAmount, Is.LessThan(0.15f),
+                "Nemesis must drop cloak when spotted and initiating flash escape.");
+        }
+
+        [Test]
+        public void CoverPeekSolver_FindsCornerWithConcealedBodyAndClearHeadSight()
+        {
+            var config = ScriptableObject.CreateInstance<NemesisConfig>();
+            _createdObjects.Add(config);
+            config.ObstructionMask = 1 << 8; // Walls
+            config.CoverSearchRadius = 22f;
+            config.CoverMinPlayerDistance = 8f;
+            config.CoverMaxPlayerDistance = 20f;
+            config.PreferredStalkDistance = 11.5f;
+
+            // Near pillar at z=4 (too close: < 8m) MUST be rejected;
+            // Far pillar at z=10 (safe: >= 8m on Nemesis's side of player) MUST be chosen!
+            GameObject nearPillar = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _createdObjects.Add(nearPillar);
+            nearPillar.layer = 8; // Walls
+            nearPillar.transform.position = new Vector3(0f, 1.75f, 4f);
+            nearPillar.transform.localScale = new Vector3(2.4f, 3.5f, 2.4f);
+
+            GameObject farPillar = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _createdObjects.Add(farPillar);
+            farPillar.layer = 8; // Walls
+            farPillar.transform.position = new Vector3(4f, 1.75f, 10f);
+            farPillar.transform.localScale = new Vector3(2.4f, 3.5f, 2.4f);
+            Physics.SyncTransforms();
+
+            Vector3 playerPos = Vector3.zero;
+            Vector3 playerForward = Vector3.back; // Facing away from the pillars
+            Vector3 playerEye = new Vector3(0f, 1.65f, 0f);
+
+            bool found = NemesisCoverPeekSolver.TryFindCoverPeekSpot(
+                new Vector3(4f, 0f, 15f),
+                playerPos,
+                playerForward,
+                playerEye,
+                config,
+                nemesisRoot: null,
+                playerRoot: null,
+                useNavMesh: false,
+                avoidPreviousSpot: null,
+                out CoverPeekSpot spot);
+
+            Assert.That(found, Is.True);
+            Assert.That(spot.IsBehindCover, Is.True, "Solver should select a real pillar corner for cover-peeking.");
+            Assert.That(Vector3.Distance(spot.StandPosition, playerPos), Is.GreaterThanOrEqualTo(config.CoverMinPlayerDistance),
+                "Selected cover corner must respect minimum 8m stalking distance.");
+            Assert.That(Mathf.Abs(spot.PeekLeanSide), Is.GreaterThan(0.5f), "Corner peek must assign a left/right lean direction.");
+            Assert.That(
+                NemesisCoverPeekSolver.HasClearHeadSight(
+                    spot.StandPosition,
+                    playerEye,
+                    config.HeadEyeHeight,
+                    config.ObstructionMask,
+                    null,
+                    null,
+                    spot.PeekLeanSide),
+                Is.True,
+                "Head camera at selected corner must have unobstructed line of sight to the player.");
+        }
+
+        [Test]
+        public void CoverPeekSolver_StaysOnFirstFloorAndObservesPlayerOnSecondFloor()
+        {
+            var config = ScriptableObject.CreateInstance<NemesisConfig>();
+            _createdObjects.Add(config);
+            config.ObstructionMask = 1 << 8; // Walls
+            config.CoverSearchRadius = 26f;
+            config.CoverMinPlayerDistance = 10.5f;
+            config.CoverMaxPlayerDistance = 24f;
+            config.PreferredStalkDistance = 14f;
+
+            // Player stands on a 2nd-floor balcony (y = 3.5m); Nemesis is on 1st floor (y = 0m).
+            // A 1st-floor pillar sits at z=13, y=0..3.5 -> Nemesis should choose the 1st-floor pillar to observe upward!
+            GameObject firstFloorPillar = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _createdObjects.Add(firstFloorPillar);
+            firstFloorPillar.layer = 8; // Walls
+            firstFloorPillar.transform.position = new Vector3(3f, 1.75f, 13f);
+            firstFloorPillar.transform.localScale = new Vector3(2.4f, 3.5f, 2.4f);
+            Physics.SyncTransforms();
+
+            Vector3 nemesisFirstFloor = new Vector3(5f, 0f, 17f);
+            Vector3 playerSecondFloor = new Vector3(0f, 3.5f, 0f);
+            Vector3 playerEye = playerSecondFloor + Vector3.up * 1.65f;
+
+            bool found = NemesisCoverPeekSolver.TryFindCoverPeekSpot(
+                nemesisFirstFloor,
+                playerSecondFloor,
+                Vector3.back,
+                playerEye,
+                config,
+                nemesisRoot: null,
+                playerRoot: null,
+                useNavMesh: false,
+                avoidPreviousSpot: null,
+                out CoverPeekSpot spot);
+
+            Assert.That(found, Is.True);
+            Assert.That(spot.IsBehindCover, Is.True);
+            Assert.That(spot.StandPosition.y, Is.EqualTo(0f).Within(0.25f),
+                "Nemesis should remain on the 1st floor to observe the 2nd-floor player rather than rushing upstairs.");
+            Assert.That(
+                NemesisCoverPeekSolver.HasClearHeadSight(
+                    spot.StandPosition,
+                    playerEye,
+                    config.HeadEyeHeight,
+                    config.ObstructionMask,
+                    null,
+                    null,
+                    spot.PeekLeanSide),
+                Is.True,
+                "Head camera on the 1st floor must have clear upward line of sight to the 2nd-floor player.");
+        }
+
+        [Test]
+        public void FlashbangUtility_LineOfSight_IgnoresNemesisOwnCollider_AndRespectsSolidWall()
+        {
+            var rig = CreateTestRig();
+            rig.Config.ObstructionMask = (1 << 0) | (1 << 8) | (1 << 10);
+
+            // Place Nemesis directly in front of player camera with a solid CapsuleCollider enclosing ChestEmitter
+            rig.Agent.transform.position = new Vector3(0f, 0f, 6f);
+            CapsuleCollider nemesisCap = rig.Agent.gameObject.AddComponent<CapsuleCollider>();
+            nemesisCap.center = new Vector3(0f, 1.15f, 0f);
+            nemesisCap.radius = 0.5f;
+            nemesisCap.height = 2.3f;
+            rig.Agent.gameObject.SetActive(true);
+            FaceCameraAt(rig.PlayerCamera.transform, rig.Agent.ChestEmitterPosition);
+            Physics.SyncTransforms();
+
+            bool flashedThroughOwnBody = FlashbangUtility.TryFlashPlayerCamera(
+                rig.Agent.ChestEmitterPosition,
+                20f,
+                2.5f,
+                requireLineOfSight: true,
+                obstructionMask: rig.Config.ObstructionMask,
+                ignoreSourceRoot: rig.Agent.transform);
+            Assert.That(flashedThroughOwnBody, Is.True, "Nemesis's own CapsuleCollider must not block her chest flash.");
+
+            // Place a real solid wall between player and Nemesis -> must block flash
+            GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _createdObjects.Add(wall);
+            wall.layer = 8; // Walls
+            wall.transform.position = new Vector3(0f, 1.5f, 3f);
+            wall.transform.localScale = new Vector3(4f, 4f, 0.5f);
+            Physics.SyncTransforms();
+
+            bool flashedThroughWall = FlashbangUtility.TryFlashPlayerCamera(
+                rig.Agent.ChestEmitterPosition,
+                20f,
+                2.5f,
+                requireLineOfSight: true,
+                obstructionMask: rig.Config.ObstructionMask,
+                ignoreSourceRoot: rig.Agent.transform);
+            Assert.That(flashedThroughWall, Is.False, "A solid wall must block the flash.");
+        }
+
+        [Test]
+        public void VisualSensor_IgnoresTriggerZonesBetweenEnemyAndPlayer()
+        {
+            var playerRoot = new GameObject("VisTestPlayer");
+            _createdObjects.Add(playerRoot);
+            playerRoot.layer = 6;
+            playerRoot.transform.position = new Vector3(0f, 0f, 8f);
+            SphereCollider playerCol = playerRoot.AddComponent<SphereCollider>();
+            playerCol.radius = 0.5f;
+            playerCol.center = new Vector3(0f, 1.2f, 0f);
+
+            var chestPoint = new GameObject("Sensor_Point_Chest");
+            chestPoint.transform.SetParent(playerRoot.transform, false);
+            chestPoint.transform.localPosition = new Vector3(0f, 1.2f, 0f);
+
+            var triggerWall = new GameObject("BlockingTriggerZone");
+            _createdObjects.Add(triggerWall);
+            triggerWall.layer = 0; // Default
+            triggerWall.transform.position = new Vector3(0f, 1.2f, 4f);
+            BoxCollider trig = triggerWall.AddComponent<BoxCollider>();
+            trig.isTrigger = true;
+            trig.size = new Vector3(10f, 4f, 2f);
+
+            var enemyGo = new GameObject("VisTestEnemy");
+            _createdObjects.Add(enemyGo);
+            enemyGo.layer = 10;
+            enemyGo.transform.position = Vector3.zero;
+            enemyGo.transform.rotation = Quaternion.identity;
+
+            VisualSensor sensor = enemyGo.AddComponent<VisualSensor>();
+            sensor.SetDistance(20f);
+            sensor.SetAngle(45f);
+            sensor.Target = playerRoot.transform;
+            var so = new SerializedObject(sensor);
+            so.FindProperty("_targets").arraySize = 1;
+            so.FindProperty("_targets").GetArrayElementAtIndex(0).objectReferenceValue = chestPoint.transform;
+            so.FindProperty("_ignoreLayer").intValue = 1 << 10;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            Physics.SyncTransforms();
+
+            Transform visible = sensor.GetBestVisiblePointWithChestOverride();
+            Assert.That(visible, Is.EqualTo(chestPoint.transform), "VisualSensor must ignore isTrigger colliders.");
+        }
+
+        [Test]
+        public void Recon_LookingAwayDuringFlashCharge_AbortsChargeWithoutProvocation()
+        {
+            var rig = CreateTestRig();
+            rig.Config.AbortFlashChargeOnLookAway = true;
+            rig.Config.GazeSecondsBeforeFlashCharge = 1.2f;
+
+            Assert.That(rig.Director.ForceStartReconEncounter(), Is.True);
+            StepAgent(rig.Agent, 2.0f);
+
+            FaceCameraAt(rig.PlayerCamera.transform, rig.Agent.transform.position + Vector3.up * 1.45f);
+            StepAgent(rig.Agent, 1.5f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisFlashEscapeState>());
+
+            // Look away mid-charge -> aborts back to EvadeStealth without detonating flash
+            rig.PlayerCamera.transform.rotation = Quaternion.LookRotation(-(rig.Agent.transform.position - rig.PlayerCamera.transform.position).normalized);
+            StepAgent(rig.Agent, 0.2f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisEvadeStealthState>());
+            Assert.That(rig.Director.ProvocationCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void EmpHit_SuppressesCloakAndInterruptsFlashCharge()
+        {
+            var rig = CreateTestRig();
+            rig.Config.GazeSecondsBeforeFlashCharge = 1.0f;
+            rig.Config.EmpCloakDisableDuration = 4.0f;
+
+            Assert.That(rig.Director.ForceStartReconEncounter(), Is.True);
+            StepAgent(rig.Agent, 2.0f);
+
+            FaceCameraAt(rig.PlayerCamera.transform, rig.Agent.transform.position + Vector3.up * 1.45f);
+            StepAgent(rig.Agent, 1.3f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisFlashEscapeState>());
+
+            // EMP blast hits Nemesis during Flash_Charge
+            rig.Agent.OnEmpHit(Vector3.forward, 3f);
+            StepAgent(rig.Agent, 0.1f);
+
+            Assert.That(rig.Agent.Cloak.IsCloakSuppressedByEmp, Is.True);
+            Assert.That(rig.Agent.Cloak.CloakAmount, Is.EqualTo(0f));
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisEvadeStealthState>());
+            Assert.That(rig.Director.ProvocationCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void Escalation_ThreeProvocationsActivateHuntMode_AndBlocksSavesOnlyDuringHunt()
+        {
+            var rig = CreateTestRig();
+            rig.Config.InitialLockoutSeconds = 0f;
+            rig.Config.ReconVisitCooldownSeconds = 0f;
+            rig.Config.ProvocationsBeforeHunt = 3;
+            rig.Config.TransformImmediatelyOnFinalProvocation = true;
+            rig.Config.GazeSecondsBeforeFlashCharge = 0.5f;
+            rig.Config.HuntReturnIntervalMin = 2.0f;
+            rig.Config.HuntReturnIntervalMax = 2.0f;
+            rig.Config.HuntChaseDuration = 5.0f;
+
+            // Provocations 1 and 2: FlashEscape + vanish
+            for (int i = 0; i < 2; i++)
+            {
+                Assert.That(rig.Director.ForceNextEncounter(), Is.True);
+                StepAgent(rig.Agent, 2.0f);
+                FaceCameraAt(rig.PlayerCamera.transform, rig.Agent.transform.position + Vector3.up * 1.45f);
+                StepAgent(rig.Agent, 6.0f);
+                Assert.That(rig.Director.ProvocationCount, Is.EqualTo(i + 1));
+                Assert.That(rig.Director.IsHuntMode, Is.False);
+            }
+
+            Assert.That(rig.ThreatRegistry.HasActiveThreat(out _), Is.False, "No active threat between visits.");
+
+            // Provocation 3: instead of another flash escape, immediately transforms into Ambush -> Hunt!
+            Assert.That(rig.Director.ForceNextEncounter(), Is.True);
+            StepAgent(rig.Agent, 2.0f);
+            FaceCameraAt(rig.PlayerCamera.transform, rig.Agent.transform.position + Vector3.up * 1.45f);
+            StepAgent(rig.Agent, 0.8f);
+
+            Assert.That(rig.Director.ProvocationCount, Is.EqualTo(3));
+            Assert.That(rig.Director.IsHuntMode, Is.True);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisAmbushState>());
+            Assert.That(rig.ThreatRegistry.HasActiveThreat(out string reason), Is.True, "Hunt ambush must block checkpoint saves.");
+            Assert.That(reason, Does.Contain("Nemesis"));
+
+            // Transform finishes -> enters Chase
+            StepAgent(rig.Agent, 2.2f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisChaseState>());
+            Assert.That(rig.ThreatRegistry.HasActiveThreat(out _), Is.True);
+
+            // Move player into SlashCombo range -> transitions to CombatAttack selecting SlashCombo
+            rig.PlayerRoot.transform.position = rig.Agent.transform.position + Vector3.forward * 1.2f;
+            StepAgent(rig.Agent, 0.2f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisCombatAttackState>());
+            Assert.That(((NemesisCombatAttackState)rig.Agent.CurrentState).IsSlashCombo, Is.True);
+        }
+
+        [Test]
+        public void FlashbangCounterplay_ForcesTerminalBurnout_AndRetiresNemesisPermanently()
+        {
+            var rig = CreateTestRig();
+            rig.Config.BurnoutDespawnDelay = 0.3f;
+
+            Assert.That(rig.Director.ForceStartHuntAmbush(), Is.True);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisAmbushState>());
+
+            // External flashbang (e.g. Borzoi flashbang or player flashbang) hits Nemesis
+            rig.Agent.OnFlashbangDetonated(rig.Agent.transform.position, 10f, 3f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisFlashBurnoutState>());
+            Assert.That(rig.Agent.CurrentState.IsTerminal, Is.True);
+            Assert.That(rig.Director.IsPermanentlyBurnedOut, Is.True);
+
+            // Stasis / Disable cannot override terminal burnout state
+            rig.Agent.DisableAgent(5f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisFlashBurnoutState>());
+
+            // After Stun_FlashBurnout (2.5s) + delay -> permanently deactivated
+            StepAgent(rig.Agent, 3.2f);
+            Assert.That(rig.Agent.IsVisitActive, Is.False);
+            Assert.That(rig.Agent.gameObject.activeSelf, Is.False);
+            Assert.That(rig.Director.ForceStartReconEncounter(), Is.False);
+            Assert.That(rig.Director.ForceStartHuntAmbush(), Is.False);
+        }
+
+        [Test]
+        public void NormalWeaponDamage_DoesNotKillNemesis_OnlyEmitsFeedbackEvent()
+        {
+            var rig = CreateTestRig();
+            bool absorbed = false;
+            rig.Agent.NormalDamageAbsorbed += _ => absorbed = true;
+
+            Assert.That(rig.Director.ForceStartHuntAmbush(), Is.True);
+            rig.Agent.TakeDamage(new DamageInfo(9999f, DamageType.Physical, DamageApplicationKind.Contact));
+
+            Assert.That(absorbed, Is.True);
+            Assert.That(rig.Agent.IsBurnedOut, Is.False);
+            Assert.That(rig.Agent.IsVisitActive, Is.True);
+        }
+
+        [Test]
+        public void Director_SaveAndRestore_RoundTripsProvocationHuntAndBurnoutState()
+        {
+            var rig = CreateTestRig();
+            rig.Config.InitialLockoutSeconds = 300f;
+            rig.Config.ProvocationsBeforeHunt = 3;
+
+            rig.Director.Tick(180f);
+            Assert.That(rig.Director.IsGracePeriodElapsed, Is.False);
+
+            var checkpoint = new RunCheckpointData();
+            rig.Director.ForceStartHuntAmbush();
+            rig.Director.Capture(checkpoint);
+
+            Assert.That(checkpoint.nemesis.hasState, Is.True);
+            Assert.That(checkpoint.nemesis.graceElapsedSeconds, Is.EqualTo(180f).Within(0.01f));
+            Assert.That(checkpoint.nemesis.isHuntMode, Is.True);
+            Assert.That(checkpoint.nemesis.provocationCount, Is.GreaterThanOrEqualTo(3));
+
+            rig.Director.ResetRunState();
+            Assert.That(rig.Director.IsHuntMode, Is.False);
+            Assert.That(rig.Director.ProvocationCount, Is.EqualTo(0));
+
+            rig.Director.RestoreAsync(checkpoint, null).GetAwaiter().GetResult();
+            Assert.That(rig.Director.GraceElapsedSeconds, Is.EqualTo(180f).Within(0.01f));
+            Assert.That(rig.Director.IsHuntMode, Is.True);
+            Assert.That(rig.Director.ProvocationCount, Is.GreaterThanOrEqualTo(3));
+            Assert.That(rig.Agent.IsVisitActive, Is.False, "Restore despawns active encounter cleanly.");
+        }
+
+        [Test]
+        public void GeneratedAssets_ControllerClipsAndPrefabs_AreCompleteAndWired()
+        {
+            NemesisConfig config = AssetDatabase.LoadAssetAtPath<NemesisConfig>(NemesisAssetBuilder.ConfigAssetPath);
+            Assert.That(config, Is.Not.Null, "NemesisConfig.asset must exist.");
+
+            AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(NemesisAssetBuilder.ControllerAssetPath);
+            Assert.That(controller, Is.Not.Null, "Nemesis.controller must exist.");
+
+            ChildAnimatorState[] states = controller.layers[0].stateMachine.states;
+            Assert.That(states.Length, Is.EqualTo(12), "Nemesis.controller must contain all 12 Nemesis states.");
+
+            var stateMap = states.ToDictionary(s => s.state.name, s => s.state);
+            string[] expectedLoops = { "Nemesis_Idle_Recon", "Nemesis_Walk_Stalk", "Nemesis_Idle_Combat", "Nemesis_Run_Chase" };
+            foreach (string loopName in expectedLoops)
+            {
+                Assert.That(stateMap.ContainsKey(loopName), Is.True, $"Missing state {loopName}");
+                var clip = stateMap[loopName].motion as AnimationClip;
+                Assert.That(clip, Is.Not.Null, $"State {loopName} missing AnimationClip");
+                Assert.That(clip.isLooping, Is.True, $"Clip {loopName} must loop.");
+            }
+
+            AssertHasEvent(stateMap["Nemesis_Stealth_Enter"].motion as AnimationClip, nameof(NemesisAnimator.OnStealthCloakStart));
+            AssertHasEvent(stateMap["Nemesis_Flash_Fire"].motion as AnimationClip, nameof(NemesisAnimator.OnFlashFireDetonate));
+            AssertHasEvent(stateMap["Nemesis_Transform_ToCombat"].motion as AnimationClip, nameof(NemesisAnimator.OnTransformFinished));
+            AssertHasEvent(stateMap["Nemesis_Attack_Impale"].motion as AnimationClip, nameof(NemesisAnimator.OnMeleeHitWindowOpen));
+            AssertHasEvent(stateMap["Nemesis_Attack_SlashCombo"].motion as AnimationClip, nameof(NemesisAnimator.OnMeleeHitWindowOpen), expectedCount: 2);
+            AssertHasEvent(stateMap["Nemesis_Stun_FlashBurnout"].motion as AnimationClip, nameof(NemesisAnimator.OnBurnoutBladesStowed));
+
+            GameObject agentPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(NemesisAssetBuilder.AgentPrefabPath);
+            Assert.That(agentPrefab, Is.Not.Null, "Nemesis.prefab must exist.");
+            NemesisAgent agent = agentPrefab.GetComponent<NemesisAgent>();
+            Assert.That(agent, Is.Not.Null);
+            Assert.That(agent.Config, Is.EqualTo(config));
+            Assert.That(agentPrefab.GetComponentsInChildren<MeleeHitbox>(true).Length, Is.EqualTo(4), "All 4 blade arms must carry MeleeHitbox.");
+
+            GameObject directorPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(NemesisAssetBuilder.DirectorPrefabPath);
+            Assert.That(directorPrefab, Is.Not.Null, "NemesisDirector.prefab must exist.");
+            Assert.That(directorPrefab.GetComponent<NemesisDirector>(), Is.Not.Null);
+        }
+
+        [Test]
+        public void QaSandboxScene_HasPersistedNavMeshAndCompleteDebugWiring()
+        {
+            Assert.That(AssetDatabase.LoadAssetAtPath<SceneAsset>(EnemyQASceneBuilder.ScenePath), Is.Not.Null,
+                "Enemy_AI_QA_Sandbox.unity must exist.");
+            Assert.That(AssetDatabase.LoadAssetAtPath<NavMeshData>(EnemyQASceneBuilder.NavMeshAssetPath), Is.Not.Null,
+                "Persisted NavMeshData asset must exist.");
+
+            Scene loaded = EditorSceneManager.OpenScene(EnemyQASceneBuilder.ScenePath, OpenSceneMode.Additive);
+            try
+            {
+                GameObject[] roots = loaded.GetRootGameObjects();
+                NavMeshSurface surface = roots.Select(r => r.GetComponentInChildren<NavMeshSurface>(true)).FirstOrDefault(c => c != null);
+                Assert.That(surface, Is.Not.Null, "NavMeshSurface must exist in QA scene.");
+                Assert.That(surface.navMeshData, Is.Not.Null, "NavMeshSurface must reference persisted NavMeshData.");
+
+                EnemyTestSandboxController sandbox = roots.Select(r => r.GetComponentInChildren<EnemyTestSandboxController>(true)).FirstOrDefault(c => c != null);
+                Assert.That(sandbox, Is.Not.Null, "EnemyTestSandboxController must exist in QA scene.");
+
+                var so = new SerializedObject(sandbox);
+                Assert.That(so.FindProperty("_mastiffPrefab").objectReferenceValue, Is.Not.Null);
+                Assert.That(so.FindProperty("_borzoiPrefab").objectReferenceValue, Is.Not.Null);
+                Assert.That(so.FindProperty("_walkerPrefab").objectReferenceValue, Is.Not.Null);
+                Assert.That(so.FindProperty("_spiderPrefab").objectReferenceValue, Is.Not.Null);
+                Assert.That(so.FindProperty("_nemesisDirector").objectReferenceValue, Is.Not.Null);
+                Assert.That(so.FindProperty("_nemesisTriggerZone").objectReferenceValue, Is.Not.Null);
+                Assert.That(so.FindProperty("_patrolRoutePoints").arraySize, Is.GreaterThanOrEqualTo(4));
+
+                Assert.That(roots.Any(r => r.GetComponentInChildren<GameSceneLifetimeScope>(true) != null), Is.True);
+                Assert.That(roots.Any(r => r.GetComponentInChildren<SignalManager>(true) != null), Is.True);
+                Assert.That(roots.Any(r => r.GetComponentInChildren<PlayerView>(true) != null), Is.True);
+            }
+            finally
+            {
+                EditorSceneManager.CloseScene(loaded, removeScene: true);
+            }
+        }
+
+        private static void AssertHasEvent(AnimationClip clip, string functionName, int expectedCount = 1)
+        {
+            Assert.That(clip, Is.Not.Null);
+            int count = clip.events.Count(e => e.functionName == functionName);
+            Assert.That(count, Is.EqualTo(expectedCount), $"Clip '{clip.name}' expected {expectedCount} '{functionName}' event(s), found {count}.");
+        }
+
+        private static void StepAgent(NemesisAgent agent, float totalSeconds, float step = 0.05f)
+        {
+            float remaining = totalSeconds;
+            while (remaining > 0f && agent.IsVisitActive)
+            {
+                float dt = Mathf.Min(step, remaining);
+                agent.Tick(dt);
+                remaining -= dt;
+            }
+        }
+
+        private static void FaceCameraAt(Transform cameraTransform, Vector3 targetWorldPos)
+        {
+            Vector3 dir = targetWorldPos - cameraTransform.position;
+            cameraTransform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+        }
+
+        private TestRig CreateTestRig()
+        {
+            NemesisConfig config = ScriptableObject.CreateInstance<NemesisConfig>();
+            config.ObstructionMask = 0; // No physics obstacles in empty EditMode scene
+            _createdObjects.Add(config);
+
+            var playerRoot = new GameObject("TestPlayer");
+            _createdObjects.Add(playerRoot);
+            playerRoot.transform.position = Vector3.zero;
+            playerRoot.transform.rotation = Quaternion.identity;
+
+            var camGo = new GameObject("TestPlayerCamera");
+            camGo.transform.SetParent(playerRoot.transform, false);
+            camGo.transform.localPosition = new Vector3(0f, 1.65f, 0f);
+            Camera cam = camGo.AddComponent<Camera>();
+
+            var playerView = playerRoot.AddComponent<PlayerView>();
+            playerView.PlayerTransform = playerRoot.transform;
+            playerView.PlayerCamera = camGo.transform;
+
+            var agentGo = new GameObject("TestNemesisAgent");
+            _createdObjects.Add(agentGo);
+            agentGo.AddComponent<NemesisAnimator>();
+            agentGo.AddComponent<NemesisCloakController>();
+            agentGo.AddComponent<PlayerGazeSensor>();
+            NemesisAgent agent = agentGo.AddComponent<NemesisAgent>();
+            agent.Initialize(config);
+            agent.BindPlayer(playerView, cam);
+
+            var threatRegistry = new CombatThreatRegistry();
+            var directorGo = new GameObject("TestNemesisDirector");
+            _createdObjects.Add(directorGo);
+            NemesisDirector director = directorGo.AddComponent<NemesisDirector>();
+            director.BindServices(threatRegistry, null);
+            director.ConfigureRuntime(config, agent, agentIsSceneInstance: true, useNavMeshPlacement: false);
+            director.BindPlayer(playerView, cam);
+            agentGo.SetActive(false);
+
+            return new TestRig
+            {
+                Config = config,
+                PlayerRoot = playerRoot,
+                PlayerCamera = cam,
+                Agent = agent,
+                Director = director,
+                ThreatRegistry = threatRegistry
+            };
+        }
+
+        private sealed class TestRig
+        {
+            public NemesisConfig Config;
+            public GameObject PlayerRoot;
+            public Camera PlayerCamera;
+            public NemesisAgent Agent;
+            public NemesisDirector Director;
+            public CombatThreatRegistry ThreatRegistry;
+        }
+    }
+}

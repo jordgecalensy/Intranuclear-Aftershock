@@ -1,0 +1,124 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5453c917d2d36884295f528db27eb0b9, type: 3}
+  m_Name: Mastiff_Archetype
+  m_EditorClassIdentifier: 
+  _persistenceArchetypeId: mastiff
+  _enemyName: Mastiff
+  _maxHealth: 180
+  _acceleration: 120
+  _angularSpeed: 120
+  _dummyPrefab: {fileID: 0}
+  _modules:
+  - rid: 7145943272335081486
+  - rid: 7145943272335081487
+  - rid: 7145943272335081488
+  - rid: 7145943272335081489
+  - rid: 7145943272335081490
+  - rid: 7145943272335081491
+  - rid: 7145943272335081492
+  - rid: 7145943272335081493
+  references:
+    version: 2
+    RefIds:
+    - rid: 7145943272335081486
+      type: {class: AwarenessModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
+      data:
+        FillSpeed: 80
+        DecaySpeed: 10
+        DecayDelay: 2
+        AlertThreshold: 30
+        ChaseThreshold: 100
+        ChaseExitThreshold: 30
+    - rid: 7145943272335081487
+      type: {class: VisionSensorModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
+      data:
+        OriginDistanceSight: 15
+        OriginAngleView: 35
+        VisualFocusTime: 1
+        AlertDistanceSight: 25
+        AlertAngleView: 45
+        AlertVisualFocusTime: 0.2
+    - rid: 7145943272335081488
+      type: {class: HearingSensorModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
+      data:
+        OriginDistanceHearing: 10
+        MinSoundStrength: 0.5
+        MaxSoundStrength: 10
+        HearFocusTime: 1
+        AlertDistanceHearing: 20
+        AlertMinSoundStrength: 0.1
+        AlertHearFocusTime: 0.2
+    - rid: 7145943272335081489
+      type: {class: PatrolSearchModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
+      data:
+        PatrolSpeed: 4
+        PatrolWaitTime: 2
+        CheckRadius: 5
+        CheckDuration: 10
+        CheckInterval: 2
+        AlertDuration: 1.5
+        SearchingSpeed: 3
+        SearchingDuration: 2
+        SearchRadius: 5
+        OffsetSearchingPoint: 10
+        ChangePointInterval: 1
+    - rid: 7145943272335081490
+      type: {class: ChaseModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
+      data:
+        ChaseSpeed: 6
+        RequireVisionToAttack: 1
+    - rid: 7145943272335081491
+      type: {class: MeleeAttackModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
+      data:
+        Damage: 15
+        AttackRangeMin: 1.5
+        AttackRangeMax: 1.9
+        AttackDelay: 0
+        AttackCooldown: 1
+        MeleeRecoilDuration: 0.15
+        MeleeStepDistance: 2.5
+        MeleeStepSpeed: 2.5
+        MeleeStepStoppingDistance: 1.05
+        RequireVision: 1
+    - rid: 7145943272335081492
+      type: {class: ChargeModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
+      data:
+        EnableCharge: 1
+        ChargeMinRange: 4
+        ChargeMaxRange: 10
+        ChargePrepareDuration: 0.7
+        ChargeSpeed: 10
+        ChargeTurnSpeed: 60
+        ChargeDistance: 12
+        ChargeRecoveryDuration: 0.8
+        ChargeCooldown: 8
+        ChargeWallStunDuration: 1.5
+        ChargeHitEffects: {fileID: 11400000, guid: a249279b515745d18fdb8ff28bf71a1d, type: 2}
+        ChargeObstacleLayers:
+          serializedVersion: 2
+          m_Bits: 4353
+        ChargeTargetLayers:
+          serializedVersion: 2
+          m_Bits: 64
+        ChargePushableLayers:
+          serializedVersion: 2
+          m_Bits: 1574913
+        ChargePushMaxMass: 5
+        ChargePushMaxSize: 1.2
+        ChargePushSpeed: 5
+        RequireVision: 1
+    - rid: 7145943272335081493
+      type: {class: WeakPointStunModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
+      data:
+        StunDuration: 2
+        MoveSpeedReductionPercent: 25

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Failsafe.Enemies;
 using Failsafe.Scripts.Health;
 using UnityEngine;
 
@@ -19,7 +20,8 @@ namespace Failsafe.Scripts.SaveSystem
         public string InstanceId { get; }
         public string ArchetypeId { get; }
         public Enemy Enemy { get; }
-        public Enemy_ScriptableObject EnemyConfig { get; }
+        public IEnemyArchetypeMetadata ArchetypeMetadata { get; }
+        public Enemy_ScriptableObject EnemyConfig => Enemy != null ? Enemy.EnemyConfig : null;
         public EnemyRuntimeSource Source { get; }
         public bool HasObservedDeath => _deathState != null;
 
@@ -33,7 +35,7 @@ namespace Failsafe.Scripts.SaveSystem
             InstanceId = instanceId;
             ArchetypeId = archetypeId;
             Enemy = enemy;
-            EnemyConfig = enemy.EnemyConfig;
+            ArchetypeMetadata = enemy.ArchetypeMetadata;
             _health = health;
             Source = source;
 
@@ -345,8 +347,8 @@ namespace Failsafe.Scripts.SaveSystem
                 return false;
             }
 
-            Enemy_ScriptableObject enemyConfig = enemy.EnemyConfig;
-            if (enemyConfig == null)
+            IEnemyArchetypeMetadata archetypeMetadata = enemy.ArchetypeMetadata;
+            if (archetypeMetadata == null)
             {
                 error = $"Enemy '{enemy.name}' has no EnemyConfig.";
                 return false;
@@ -359,11 +361,11 @@ namespace Failsafe.Scripts.SaveSystem
                 return false;
             }
 
-            string archetypeId = enemyConfig.PersistenceArchetypeId?.Trim();
+            string archetypeId = archetypeMetadata.PersistenceArchetypeId?.Trim();
             if (string.IsNullOrWhiteSpace(archetypeId))
             {
                 error =
-                    $"Enemy config '{enemyConfig.name}' has no persistence archetype ID.";
+                    $"Enemy config '{archetypeMetadata.ConfigName}' has no persistence archetype ID.";
                 return false;
             }
 

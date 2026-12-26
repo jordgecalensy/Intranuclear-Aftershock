@@ -1,3 +1,4 @@
+using Failsafe.Enemies.Nemesis;
 using Failsafe.GameSceneServices.SpawnSystem;
 using Failsafe.Scripts.EffectSystem;
 using Failsafe.Scripts.SaveSystem;
@@ -24,6 +25,23 @@ namespace Failsafe.GameSceneServices
         {
             builder.Register<EnemyRuntimeRegistry>(Lifetime.Scoped)
                 .AsSelf();
+
+            builder.Register<CombatThreatRegistry>(Lifetime.Scoped)
+                .AsSelf();
+
+            NemesisDirector nemesisDirector = FindFirstObjectByType<NemesisDirector>(FindObjectsInactive.Include);
+            if (nemesisDirector != null)
+            {
+                builder.RegisterInstance(nemesisDirector);
+                builder.RegisterBuildCallback(resolver =>
+                {
+                    CombatThreatRegistry threatRegistry = resolver.Resolve<CombatThreatRegistry>();
+                    RunSaveParticipantRegistry saveRegistry = null;
+                    try { saveRegistry = resolver.Resolve<RunSaveParticipantRegistry>(); }
+                    catch { saveRegistry = null; }
+                    nemesisDirector.BindServices(threatRegistry, saveRegistry);
+                });
+            }
 
             builder.RegisterComponent(_enemySpawnSystemBuilder);
 

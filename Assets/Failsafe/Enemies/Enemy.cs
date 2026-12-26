@@ -1,17 +1,21 @@
 using UnityEngine;
 using UnityEngine.AI;
+using Failsafe.Enemies;
+using Failsafe.Enemies.Modular;
 using Failsafe.Enemies.Sensors;
 using Failsafe.Scripts.Damage;
+using Failsafe.Scripts.EffectSystem.Targets;
 using Failsafe.Scripts.Health;
 using VContainer;
 using System.Collections.Generic;
 
-public class Enemy : MonoBehaviour
+public class Enemy : MonoBehaviour, IDisableableAgent, IEmpTarget
 {
     [SerializeField] private bool useRootMotion = true;
     
     [SerializeField] private EnemyAnimator _enemyAnimator; // Теперь это Component!
     [SerializeField] private WeaponController _weaponController;
+    [SerializeField] private EnemyArchetypeConfig _archetypeConfig;
     [SerializeField] private Enemy_ScriptableObject _enemyConfig;
     [SerializeField] private Animator _animator;
     [SerializeField] private NavMeshAgent _navMeshAgent;
@@ -19,15 +23,20 @@ public class Enemy : MonoBehaviour
     
     private Sensor[] _sensors;
     private BehaviorStateMachine _stateMachine;
+    private EnemyContext _context;
+    private EnemyBuiltGraph _builtGraph;
     private EnemyMovement _enemyMovement;
     private EnemyGetData _enemyGetData;
     private AwarenessMeter _awarenessMeter;
     private EnemyMovePatterns _enemyMovePatterns;
     private EnemyMemory _enemyMemory;
+    private TargetTracker _targetTracker;
     private EnemyAudioManagerBase _audioManager;
     private IHealth _health;
     private EnemyNavMeshActions _enemyNavMeshActions;
     private EnemyLinkTraverser _linkTraverser;
+    private float _pendingWeakPointSpeedReductionPercent;
+    private bool _forceLegacyMode;
     [Header("Настройки патрулирования")]
     [Tooltip("Если заданы ручные точки, враг будет ходить по ним. Если пусто - использует точки комнаты.")]
     [SerializeField] private Transform[] _manualPatrolPoints;
@@ -41,19 +50,28 @@ public class Enemy : MonoBehaviour
     // Свойства
     public BehaviorState currentState;
     public BehaviorState CurrentState => _stateMachine?.CurrentState;
+    public BehaviorStateMachine DebugStateMachine => _stateMachine;
+    public AwarenessMeter DebugAwarenessMeter => _awarenessMeter;
+    public bool IsUsingModularConfig => _builtGraph != null;
     public IHealth Health => _health;
     public EnemyMovement Movement => _enemyMovement;
     public Enemy_ScriptableObject EnemyConfig => _enemyConfig;
+    public EnemyArchetypeConfig ArchetypeConfig => _archetypeConfig;
+    public IEnemyArchetypeMetadata ArchetypeMetadata => (IEnemyArchetypeMetadata)_archetypeConfig ?? _enemyConfig;
+    public WeakPoint StunWeakPoint => _stunWeakPoint;
+    public bool UseRootMotion => useRootMotion;
     public bool IsEngagedWithPlayer =>
-        CurrentState is CheckState ||
-        CurrentState is AlertState ||
-        CurrentState is ChasingState ||
-        CurrentState is AttackState ||
-        CurrentState is BorzoiGrenadeAttackState ||
-        CurrentState is BorzoiRetreatState ||
-        CurrentState is MeleeAttackState ||
-        CurrentState is MeleeChargeState ||
-        CurrentState is SearchingState;
+        _builtGraph != null
+            ? _builtGraph.IsEngaged(CurrentState)
+            : CurrentState is CheckState ||
+              CurrentState is AlertState ||
+              CurrentState is ChasingState ||
+              CurrentState is AttackState ||
+              CurrentState is BorzoiGrenadeAttackState ||
+              CurrentState is BorzoiRetreatState ||
+              CurrentState is MeleeAttackState ||
+              CurrentState is MeleeChargeState ||
+              CurrentState is SearchingState;
 
     [Inject]
     public void Construct(IHealth health) => _health = health;
@@ -97,12 +115,16 @@ public class Enemy : MonoBehaviour
 
         // 3. Остальные системы
         _enemyGetData = new EnemyGetData(transform);
-        _awarenessMeter = new AwarenessMeter(_sensors, _enemyConfig);
         _enemyMovePatterns = new EnemyMovePatterns(_navMeshAgent);
         _enemyMemory = new EnemyMemory();
-        
-        _awarenessMeter.Initialize();
-        _awarenessMeter.ApplyCalmSensorParams();
+        _targetTracker = new TargetTracker(_sensors, transform, _enemyMemory);
+
+        if (_archetypeConfig == null && _enemyConfig != null)
+        {
+            _awarenessMeter = new AwarenessMeter(_sensors, _enemyConfig);
+            _awarenessMeter.Initialize();
+            _awarenessMeter.ApplyCalmSensorParams();
+        }
         
         if (_linkTraverser != null)
         {
@@ -112,7 +134,80 @@ public class Enemy : MonoBehaviour
 
     private void Start()
     {
-        // Инициализация стейтов (код тот же, просто передаем ссылку на компонент _enemyAnimator)
+        if (_archetypeConfig != null && !_forceLegacyMode)
+        {
+            InitializeModular();
+        }
+        else
+        {
+            if (_awarenessMeter == null && _enemyConfig != null)
+            {
+                _awarenessMeter = new AwarenessMeter(_sensors, _enemyConfig);
+                _awarenessMeter.Initialize();
+                _awarenessMeter.ApplyCalmSensorParams();
+            }
+
+            InitializeLegacy();
+        }
+
+        if (_enemyGetData != null) _enemyGetData.RoomCheck();
+
+        if (_health != null)
+        {
+            _health.OnDeath += DeathState;
+            _health.OnHealthChanged += HandleHealthChanged;
+        }
+    }
+
+    private void HandleHealthChanged(float damage) => _audioManager?.PlayDamageVoice();
+
+    private void InitializeModular()
+    {
+        _context = new EnemyContext(
+            this,
+            _animator,
+            _enemyAnimator,
+            _navMeshAgent,
+            _rb,
+            _weaponController,
+            _enemyMovement,
+            _enemyNavMeshActions,
+            _enemyMovePatterns,
+            _enemyGetData,
+            _enemyMemory,
+            _targetTracker,
+            _linkTraverser,
+            _audioManager,
+            _sensors,
+            _manualPatrolPoints,
+            _stunWeakPoint,
+            _health,
+            _archetypeConfig);
+
+        var graph = new EnemyGraphBuilder();
+
+        var disabledState = new DisabledState(_animator, _enemyMovement);
+        var stunnedState = new StunnedState(_enemyAnimator, _enemyMovement, transform);
+        var deathState = new EnemyDeathState(_enemyAnimator, _enemyMovement, _animator, _archetypeConfig);
+
+        graph.RegisterForcedState(disabledState);
+        graph.RegisterForcedState(stunnedState);
+        graph.RegisterForcedState(deathState);
+
+        List<EnemyModuleConfig> orderedModules = _archetypeConfig.GetOrderedModules();
+        for (int i = 0; i < orderedModules.Count; i++)
+            orderedModules[i].Install(graph, _context);
+
+        if (_context.TryGetService(out AwarenessMeter modularMeter))
+            _awarenessMeter = modularMeter;
+
+        _builtGraph = graph.Build();
+        _stateMachine = _builtGraph.StateMachine;
+    }
+
+    private void InitializeLegacy()
+    {
+        // Инициализация стейтов (легаси-фолбэк на время миграции)
         var defaultState = new DefaultState(_sensors, transform, _enemyMovement);
         var alertState = new AlertState(_enemyMovement, _enemyAnimator, _sensors, _audioManager, 1.5f);
         
@@ -244,48 +339,63 @@ public class Enemy : MonoBehaviour
         var forcedStates = new List<BehaviorForcedState> {disabledState, stunnedState, deathState};
         _stateMachine = new BehaviorStateMachine(defaultState, forcedStates);
 
-        if (_enemyGetData != null) _enemyGetData.RoomCheck();
-
-        _health.OnDeath += DeathState;
-        _health.OnHealthChanged += (damage) => _audioManager?.PlayDamageVoice();
         if (_stunWeakPoint != null)
             _stunWeakPoint.ThresholdReached += StunFromWeakPoint;
     }
 
     private void OnDestroy()
     {
+        if (_health != null)
+        {
+            _health.OnDeath -= DeathState;
+            _health.OnHealthChanged -= HandleHealthChanged;
+        }
+
+        _context?.Dispose();
+
         if (_stunWeakPoint != null)
             _stunWeakPoint.ThresholdReached -= StunFromWeakPoint;
     }
 
+    public void TriggerWeakPointStun(float stunDuration, float moveSpeedReductionPercent)
+    {
+        if (!isActiveAndEnabled || (_health != null && _health.IsDead)) return;
+
+        _pendingWeakPointSpeedReductionPercent = moveSpeedReductionPercent;
+        StunnedState stunned = _stateMachine.GetForcedState<StunnedState>();
+        if (stunned != null)
+        {
+            stunned.Completed -= ApplyWeakPointSpeedReduction;
+            stunned.Completed += ApplyWeakPointSpeedReduction;
+        }
+
+        StunnedState(Vector3.zero, Mathf.Max(0.01f, stunDuration));
+    }
+
     private void StunFromWeakPoint()
     {
-        if (!isActiveAndEnabled || _health.IsDead) return;
-
-        _stateMachine.GetForcedState<StunnedState>().Completed += ApplyWeakPointSpeedReduction;
-        StunnedState(Vector3.zero, Mathf.Max(0.01f, _weakPointStunDuration));
+        TriggerWeakPointStun(_weakPointStunDuration, _weakPointMoveSpeedReductionPercent);
     }
 
     private void ApplyWeakPointSpeedReduction()
     {
-        _stateMachine.GetForcedState<StunnedState>().Completed -= ApplyWeakPointSpeedReduction;
-        _enemyMovement.SpeedMultiplier = 1f - Mathf.Clamp01(_weakPointMoveSpeedReductionPercent / 100f);
+        StunnedState stunned = _stateMachine.GetForcedState<StunnedState>();
+        if (stunned != null)
+            stunned.Completed -= ApplyWeakPointSpeedReduction;
+
+        _enemyMovement.SpeedMultiplier = 1f - Mathf.Clamp01(_pendingWeakPointSpeedReductionPercent / 100f);
     }
 
     private void OnDisable()
     {
-        if (CurrentState is BorzoiGrenadeAttackState grenade) grenade.Exit();
-        if (CurrentState is BorzoiRetreatState retreat) retreat.Exit();
-        if (CurrentState is MeleeAttackState melee) melee.Exit();
-        if (CurrentState is MeleeChargeState charge) charge.Exit();
+        if (CurrentState is IEnemyPauseAwareState)
+            CurrentState.Exit();
     }
 
     private void OnEnable()
     {
-        if (CurrentState is BorzoiGrenadeAttackState grenade) grenade.Enter();
-        if (CurrentState is BorzoiRetreatState retreat) retreat.Enter();
-        if (CurrentState is MeleeAttackState melee) melee.Enter();
-        if (CurrentState is MeleeChargeState charge) charge.Enter();
+        if (CurrentState is IEnemyPauseAwareState)
+            CurrentState.Enter();
     }
 
     void Update()
@@ -299,13 +409,26 @@ public class Enemy : MonoBehaviour
         if (!isTraversing)
         {
             _stateMachine.Update();
-            bool retreating = CurrentState is BorzoiRetreatState;
-            if (!retreating)
+            var locomotionOverride = CurrentState as IEnemyLocomotionOverride;
+            bool suppressLocomotion = locomotionOverride != null && locomotionOverride.SuppressStandardLocomotion;
+            bool retreating = locomotionOverride != null && locomotionOverride.IsRetreatingAnimation;
+            if (!suppressLocomotion)
                 _enemyMovement.HandleRotationAndMovement();
-            _enemyAnimator.ManualUpdate(retreating);
+            if (_enemyAnimator != null)
+                _enemyAnimator.ManualUpdate(retreating);
         }
 
-        _awarenessMeter.Update();
+        if (_context != null)
+        {
+            IReadOnlyList<IEnemyTickable> tickables = _context.Tickables;
+            for (int i = 0; i < tickables.Count; i++)
+                tickables[i].Tick();
+        }
+        else
+        {
+            _awarenessMeter?.Update();
+        }
+
         currentState = _stateMachine.CurrentState;
     }
 
@@ -327,6 +450,10 @@ public class Enemy : MonoBehaviour
         _stateMachine.ForseChangeState<DisabledState>(duration);
     }
 
+    public void DisableAgent(float? duration = null) => DisableState(duration);
+
+    public void OnEmpHit(Vector3 impactDirection, float duration) => StunnedState(impactDirection, duration);
+
     public void StunnedState(Vector3 direction, float? duration = null)
     {
         if (!(_stateMachine.CurrentState is StunnedState))
@@ -336,6 +463,19 @@ public class Enemy : MonoBehaviour
             _stateMachine.ForseChangeState<StunnedState>(duration);
         }
     }
+    public void SetManualPatrolPoints(Transform[] patrolPoints)
+    {
+        _manualPatrolPoints = patrolPoints;
+    }
+
+    /// <summary>
+    /// QA/Debug helper: call right after Instantiate (before Start) to compare Legacy vs Modular behavior.
+    /// </summary>
+    public void DebugForceLegacyMode()
+    {
+        _forceLegacyMode = true;
+    }
+
     public float DebugAlertness => _awarenessMeter != null ? _awarenessMeter.AlertnessValue : 0f;
     
     public bool DebugCanSeePlayer

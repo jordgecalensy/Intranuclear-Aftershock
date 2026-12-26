@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Failsafe.Scripts.Damage;
 using Failsafe.Scripts.EffectSystem;
@@ -23,10 +24,14 @@ public class MeleeHitbox : MonoBehaviour
     // Аргумент: насколько раньше текущей позы произошёл контакт, в секундах.
     public event System.Action<float> ObstacleHit;
 
-    private readonly HashSet<object> _hitTargets = new HashSet<object>();
+    private readonly HashSet<object> _ownHitTargets = new HashSet<object>();
+    private HashSet<object> _activeHitTargets;
     private readonly Collider[] _overlaps = new Collider[32];
     private CapsuleCollider _collider;
     private Enemy _owner;
+    private Transform _ownerRoot;
+    private Func<bool> _isOwnerActive;
+    private Func<float> _baseDamageProvider;
     private IEffectApplicationService _effects;
     private EffectApplicationServiceResolver _effectResolver;
     private bool _electricEffectsDisabled;
@@ -40,10 +45,15 @@ public class MeleeHitbox : MonoBehaviour
     private float _previousHalfSegment;
     private float _previousSampleTime;
     private float _damageMultiplier = 1f;
+    private float? _explicitSwingDamage;
     private EffectBundle _swingEffects;
 
+    private bool IsOwnerActive => _isOwnerActive != null
+        ? _isOwnerActive()
+        : (_owner != null ? _owner.isActiveAndEnabled : _ownerRoot != null && _ownerRoot.gameObject.activeInHierarchy);
+
     private bool CanHit => _swingActive && _windowOpen && isActiveAndEnabled &&
-        _owner != null && _owner.isActiveAndEnabled;
+        _ownerRoot != null && IsOwnerActive;
 
     [Inject]
     public void Construct(IEffectApplicationService effects)
@@ -57,13 +67,29 @@ public class MeleeHitbox : MonoBehaviour
         _collider = GetComponent<CapsuleCollider>();
         _collider.isTrigger = true;
         _collider.enabled = false;
-        _owner = GetComponentInParent<Enemy>();
+        if (_ownerRoot == null)
+        {
+            _owner = GetComponentInParent<Enemy>();
+            _ownerRoot = _owner != null ? _owner.transform : transform.root;
+        }
+
         _effectResolver = new EffectApplicationServiceResolver(gameObject, _effects);
         if (_electricDisableWeakPoint != null)
         {
             _electricDisableWeakPoint.ThresholdReached += DisableElectricEffects;
             _electricEffectsDisabled = _electricDisableWeakPoint.IsThresholdReached;
         }
+    }
+
+    public void ConfigureOwner(
+        Transform ownerRoot,
+        Func<bool> isOwnerActive = null,
+        Func<float> baseDamageProvider = null)
+    {
+        _ownerRoot = ownerRoot != null ? ownerRoot : transform.root;
+        _owner = _ownerRoot.GetComponent<Enemy>();
+        _isOwnerActive = isOwnerActive;
+        _baseDamageProvider = baseDamageProvider;
     }
 
     private void OnDestroy()
@@ -77,21 +103,49 @@ public class MeleeHitbox : MonoBehaviour
     public void BeginSwing(float damageMultiplier = 1f, EffectBundle swingEffects = null)
     {
         EndSwing();
-        _hitTargets.Clear();
+        _ownHitTargets.Clear();
+        _activeHitTargets = _ownHitTargets;
         _damageMultiplier = damageMultiplier;
+        _explicitSwingDamage = null;
+        _swingEffects = swingEffects;
+        _swingActive = true;
+    }
+
+    public void BeginSwingWithDamage(
+        float exactDamage,
+        EffectBundle swingEffects = null,
+        HashSet<object> sharedHitTargets = null)
+    {
+        EndSwing();
+        if (sharedHitTargets != null)
+        {
+            _activeHitTargets = sharedHitTargets;
+        }
+        else
+        {
+            _ownHitTargets.Clear();
+            _activeHitTargets = _ownHitTargets;
+        }
+
+        _damageMultiplier = 1f;
+        _explicitSwingDamage = Mathf.Max(0f, exactDamage);
         _swingEffects = swingEffects;
         _swingActive = true;
     }
 
     public void OpenWindow()
     {
-        if (!_swingActive || _windowOpen || !isActiveAndEnabled || _owner == null || !_owner.isActiveAndEnabled)
+        if (!_swingActive || _windowOpen || !isActiveAndEnabled || _ownerRoot == null || !IsOwnerActive)
             return;
+
+        if (_collider == null)
+            _collider = GetComponent<CapsuleCollider>();
 
         _windowOpen = true;
         _closeRequested = false;
         _hasPreviousPose = false;
-        _collider.enabled = true;
+        if (_collider != null)
+            _collider.enabled = true;
         // Контакты проверяются в LateUpdate, после обновления костей Animator.
     }
 
@@ -108,6 +162,7 @@ public class MeleeHitbox : MonoBehaviour
         _closeRequested = false;
         _hasPreviousPose = false;
         if (_collider != null) _collider.enabled = false;
+        _explicitSwingDamage = null;
         _swingEffects = null;
     }
 
@@ -190,7 +245,7 @@ public class MeleeHitbox : MonoBehaviour
         for (int i = 0; i < count; i++)
         {
             Collider other = contacts[i];
-            if (other.transform.IsChildOf(_owner.transform) ||
+            if (other.transform.IsChildOf(_ownerRoot) ||
                 (_obstacleLayers.value & (1 << other.gameObject.layer)) == 0) continue;
 
             EndSwing();
@@ -205,15 +260,17 @@ public class MeleeHitbox : MonoBehaviour
     {
         if (!CanHit) return;
         if (other.isTrigger || (_targetLayers.value & (1 << other.gameObject.layer)) == 0 ||
-            other.transform.IsChildOf(_owner.transform))
+            other.transform.IsChildOf(_ownerRoot))
             return;
-        if (!DamageTargetResolver.TryResolve(other, out var target) || !_hitTargets.Add(target.Identity))
+        HashSet<object> hitTargets = _activeHitTargets ?? _ownHitTargets;
+        if (!DamageTargetResolver.TryResolve(other, out var target) || !hitTargets.Add(target.Identity))
             return;
 
         Vector3 point = other.ClosestPoint(transform.position);
-        Vector3 direction = _owner.transform.forward;
-        var damage = new DamageInfo(_owner.EnemyConfig.Damage * _damageMultiplier, DamageType.Physical,
-            DamageApplicationKind.Contact, _owner.gameObject,
+        Vector3 direction = _ownerRoot.forward;
+        float damageAmount = ResolveSwingDamage();
+        var damage = new DamageInfo(damageAmount, DamageType.Physical,
+            DamageApplicationKind.Contact, _ownerRoot.gameObject,
             point, direction);
         DamageResistanceUtility.ApplyDamage(target, damage);
 
@@ -226,10 +283,24 @@ public class MeleeHitbox : MonoBehaviour
             return;
         }
 
-        var context = new EffectContext(_owner.gameObject, other, point, -direction, direction);
+        var context = new EffectContext(_ownerRoot.gameObject, other, point, -direction, direction);
         if (electricEffects != null)
             _effectResolver.Service.Apply(electricEffects, context);
         if (_swingEffects != null)
             _effectResolver.Service.Apply(_swingEffects, context);
+    }
+
+    private float ResolveSwingDamage()
+    {
+        if (_explicitSwingDamage.HasValue)
+            return _explicitSwingDamage.Value;
+
+        if (_baseDamageProvider != null)
+            return _baseDamageProvider() * _damageMultiplier;
+
+        if (_owner != null && _owner.EnemyConfig != null)
+            return _owner.EnemyConfig.Damage * _damageMultiplier;
+
+        return 0f;
     }
 }

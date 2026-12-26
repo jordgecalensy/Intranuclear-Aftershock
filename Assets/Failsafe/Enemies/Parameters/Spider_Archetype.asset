@@ -1,0 +1,97 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5453c917d2d36884295f528db27eb0b9, type: 3}
+  m_Name: Spider_Archetype
+  m_EditorClassIdentifier: 
+  _persistenceArchetypeId: spider
+  _enemyName: Spider
+  _maxHealth: 50
+  _acceleration: 120
+  _angularSpeed: 120
+  _dummyPrefab: {fileID: 2778337503928594830, guid: c6de8d6a74b75574ea0b1f9b82844de6, type: 3}
+  _modules:
+  - rid: 7145943272335081479
+  - rid: 7145943272335081480
+  - rid: 7145943272335081481
+  - rid: 7145943272335081482
+  - rid: 7145943272335081483
+  - rid: 7145943272335081484
+  - rid: 7145943272335081485
+  references:
+    version: 2
+    RefIds:
+    - rid: 7145943272335081479
+      type: {class: AwarenessModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
+      data:
+        FillSpeed: 80
+        DecaySpeed: 10
+        DecayDelay: 2
+        AlertThreshold: 10
+        ChaseThreshold: 100
+        ChaseExitThreshold: 30
+    - rid: 7145943272335081480
+      type: {class: VisionSensorModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
+      data:
+        OriginDistanceSight: 20
+        OriginAngleView: 45
+        VisualFocusTime: 3
+        AlertDistanceSight: 30
+        AlertAngleView: 65
+        AlertVisualFocusTime: 0.2
+    - rid: 7145943272335081481
+      type: {class: HearingSensorModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
+      data:
+        OriginDistanceHearing: 10
+        MinSoundStrength: 1
+        MaxSoundStrength: 10
+        HearFocusTime: 0.5
+        AlertDistanceHearing: 20
+        AlertMinSoundStrength: 2
+        AlertHearFocusTime: 0.2
+    - rid: 7145943272335081482
+      type: {class: PatrolSearchModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
+      data:
+        PatrolSpeed: 4
+        PatrolWaitTime: 2
+        CheckRadius: 5
+        CheckDuration: 10
+        CheckInterval: 2
+        AlertDuration: 1.5
+        SearchingSpeed: 3
+        SearchingDuration: 15
+        SearchRadius: 9.03
+        OffsetSearchingPoint: 10
+        ChangePointInterval: 5
+    - rid: 7145943272335081483
+      type: {class: ChaseModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
+      data:
+        ChaseSpeed: 6
+        RequireVisionToAttack: 1
+    - rid: 7145943272335081484
+      type: {class: RangedAttackModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
+      data:
+        AttackMode: 1
+        Damage: 45
+        AttackRangeMin: 18
+        AttackRangeMax: 25
+        AttackDuration: 5
+        AttackDelay: 3
+        AttackCooldown: 2.2
+        RequireVision: 1
+        LaserVfxPrefab: {fileID: 2475054416915123218, guid: 46189586e314ab44c84d11737cf1cf53, type: 3}
+        LaserProjectilePrefab: {fileID: 7565026735645175051, guid: 6dde5c04a18cc734c8a0900d8498b580, type: 3}
+    - rid: 7145943272335081485
+      type: {class: PhysicsStunModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
+      data:
+        MinStunTime: 400
+        MaxStunTime: 1500
+        StunMultiplier: 5

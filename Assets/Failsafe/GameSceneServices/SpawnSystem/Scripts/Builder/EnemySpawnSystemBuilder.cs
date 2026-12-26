@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Failsafe.Enemies;
 using Failsafe.Scripts.SaveSystem;
 using UnityEngine;
 
@@ -86,8 +87,8 @@ namespace Failsafe.GameSceneServices.SpawnSystem
                             $"Enemy prefab '{enemyPrefab.name}' has no Enemy component."));
                 }
 
-                Enemy_ScriptableObject enemyConfig = enemy.EnemyConfig;
-                if (enemyConfig == null)
+                IEnemyArchetypeMetadata archetypeMetadata = enemy.ArchetypeMetadata;
+                if (archetypeMetadata == null)
                 {
                     throw new InvalidOperationException(
                         RunSaveLog.Format(
@@ -95,20 +96,20 @@ namespace Failsafe.GameSceneServices.SpawnSystem
                             $"Enemy prefab '{enemyPrefab.name}' has no EnemyConfig."));
                 }
 
-                string archetypeId = enemyConfig.PersistenceArchetypeId?.Trim();
+                string archetypeId = archetypeMetadata.PersistenceArchetypeId?.Trim();
                 if (string.IsNullOrWhiteSpace(archetypeId))
                 {
                     throw new InvalidOperationException(
                         RunSaveLog.Format(
                             RunSaveLog.Enemy,
-                            $"Enemy config '{enemyConfig.name}' has no persistence archetype ID."));
+                            $"Enemy config '{archetypeMetadata.ConfigName}' has no persistence archetype ID."));
                 }
 
                 var candidate = new SpawnCandidate(
                     spawnPrefab.Name,
                     archetypeId,
                     enemyPrefab,
-                    enemyConfig,
+                    archetypeMetadata,
                     enemySpawnData.Weight,
                     enemySpawnData.SpawnPointType,
                     enemySpawnData.SpecificSpawnPoints);

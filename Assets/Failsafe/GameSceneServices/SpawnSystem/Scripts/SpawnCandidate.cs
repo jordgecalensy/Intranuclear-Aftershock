@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Failsafe.Enemies;
 using UnityEngine;
 
 namespace Failsafe.GameSceneServices.SpawnSystem
@@ -16,7 +17,8 @@ namespace Failsafe.GameSceneServices.SpawnSystem
         public string Name { get; private set; }
         public string ArchetypeId { get; private set; }
         public GameObject EnemyPrefab { get; private set; }
-        public Enemy_ScriptableObject EnemyConfig { get; private set; }
+        public IEnemyArchetypeMetadata ArchetypeMetadata { get; private set; }
+        public Enemy_ScriptableObject EnemyConfig => ArchetypeMetadata as Enemy_ScriptableObject;
         /// <summary>
         /// Вес противика, определяет шанс появления
         /// </summary>
@@ -34,7 +36,7 @@ namespace Failsafe.GameSceneServices.SpawnSystem
             string name,
             string archetypeId,
             GameObject enemyPrefab,
-            Enemy_ScriptableObject enemyConfig,
+            IEnemyArchetypeMetadata archetypeMetadata,
             int weight,
             SpawnPointType spawnPointType,
             SpawnPoint[] specificSpawnPoints = null)
@@ -42,7 +44,7 @@ namespace Failsafe.GameSceneServices.SpawnSystem
             Name = name;
             ArchetypeId = archetypeId;
             EnemyPrefab = enemyPrefab;
-            EnemyConfig = enemyConfig;
+            ArchetypeMetadata = archetypeMetadata;
             Weight = weight;
             SpawnPointType = spawnPointType;
             SpecificSpawnPoints = specificSpawnPoints?.Length > 0 ? specificSpawnPoints : null;

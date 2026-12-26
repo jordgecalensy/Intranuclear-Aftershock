@@ -1,6 +1,7 @@
+using Failsafe.Enemies.Modular;
 using UnityEngine;
 
-public sealed class BorzoiGrenadeAttackState : BehaviorState
+public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareState
 {
     private enum Phase { Ready, Throwing, Reloading }
 

@@ -4112,6 +4112,7 @@ MonoBehaviour:
   useRootMotion: 0
   _enemyAnimator: {fileID: 200799798764094584}
   _weaponController: {fileID: 3042737534672694377}
+  _archetypeConfig: {fileID: 11400000, guid: 2098601f9b394064a805a8acfd342da1, type: 2}
   _enemyConfig: {fileID: 11400000, guid: a303d65cb366b804ba8e463667521fb7, type: 2}
   _animator: {fileID: 1531223166727400070}
   _navMeshAgent: {fileID: 6863472873934157213}
@@ -4119,6 +4120,9 @@ MonoBehaviour:
   _manualPatrolPoints:
   - {fileID: 0}
   - {fileID: 0}
+  _stunWeakPoint: {fileID: 0}
+  _weakPointStunDuration: 2
+  _weakPointMoveSpeedReductionPercent: 0
 --- !u!195 &6863472873934157213
 NavMeshAgent:
   m_ObjectHideFlags: 0

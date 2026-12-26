@@ -1,8 +1,11 @@
+using Failsafe.Enemies.Modular;
 using UnityEngine;
 using UnityEngine.AI;
 
-public sealed class BorzoiRetreatState : BehaviorState
+public sealed class BorzoiRetreatState : BehaviorState, IEnemyPauseAwareState, IEnemyLocomotionOverride
 {
+    public bool SuppressStandardLocomotion => true;
+    public bool IsRetreatingAnimation => true;
     private const float PathRetryDelay = 0.65f;
     private const float PathBoundaryClearance = 0.25f;
     private const float MinDistanceGain = 0.75f;

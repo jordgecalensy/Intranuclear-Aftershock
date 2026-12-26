@@ -8,12 +8,24 @@ public class EnemyPhysicsStunComponent : MonoBehaviour
 {
     private Enemy_ScriptableObject _physicsStunData;
     private Enemy _enemy;
+    private bool _hasExplicitSettings;
+    private int _minStunTime;
+    private int _maxStunTime;
+    private float _stunMultiplier;
+
+    public void Configure(int minStunTime, int maxStunTime, float stunMultiplier)
+    {
+        _minStunTime = minStunTime;
+        _maxStunTime = maxStunTime;
+        _stunMultiplier = stunMultiplier;
+        _hasExplicitSettings = true;
+    }
 
     void Start()
     {
         _enemy = GetComponent<Enemy>();
         // EnemyNavMeshActions здесь больше не нужен, так как мы не используем навигацию для реакции на физику
-        if (_enemy != null)
+        if (_enemy != null && !_hasExplicitSettings)
         {
             _physicsStunData = _enemy.EnemyConfig;
         }
@@ -22,19 +34,24 @@ public class EnemyPhysicsStunComponent : MonoBehaviour
     void OnCollisionEnter(Collision collision)
     {
         // Проверка на корректность данных столкновения
-        if (_enemy == null || _physicsStunData == null || collision.rigidbody == null) return;
+        if (_enemy == null || collision.rigidbody == null) return;
+        if (!_hasExplicitSettings && _physicsStunData == null) return;
+
+        int minStunTime = _hasExplicitSettings ? _minStunTime : _physicsStunData.MinStunTime;
+        int maxStunTime = _hasExplicitSettings ? _maxStunTime : _physicsStunData.MaxStunTime;
+        float stunMultiplier = _hasExplicitSettings ? _stunMultiplier : _physicsStunData.StunMultiplier;
 
         // Расчет "силы" стана на основе кинетической энергии
-        var stunTime = Mathf.Pow(collision.relativeVelocity.magnitude, 2) * collision.rigidbody.mass * _physicsStunData.StunMultiplier;
+        var stunTime = Mathf.Pow(collision.relativeVelocity.magnitude, 2) * collision.rigidbody.mass * stunMultiplier;
         
         // Вектор направления удара (откуда прилетело)
         // -5f — инвертируем импульс, чтобы враг повернулся лицом к опасности
         Vector3 impactDirection = collision.impulse.normalized * -5f; 
 
-        if (stunTime > _physicsStunData.MinStunTime)
+        if (stunTime > minStunTime)
         {
             // Ограничиваем максимальное время стана
-            stunTime = Mathf.Min(stunTime, (float)_physicsStunData.MaxStunTime);
+            stunTime = Mathf.Min(stunTime, (float)maxStunTime);
             
             // Передаем направление и время в Enemy (который переведет StateMachine)
             _enemy.StunnedState(impactDirection, stunTime / 1000f);

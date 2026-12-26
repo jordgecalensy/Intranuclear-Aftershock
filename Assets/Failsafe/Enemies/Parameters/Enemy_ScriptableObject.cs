@@ -1,10 +1,11 @@
+using Failsafe.Enemies;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.VFX;
 using Failsafe.Scripts.EffectSystem;
 
 [CreateAssetMenu(fileName = "Enemy", menuName = "ScriptableObjects/Enemy", order = 1)]
-public class Enemy_ScriptableObject : ScriptableObject
+public class Enemy_ScriptableObject : ScriptableObject, IEnemyArchetypeMetadata
 {
     public enum AttackType { LaserBeam, Projectile, Melee }
 
@@ -14,6 +15,10 @@ public class Enemy_ScriptableObject : ScriptableObject
     private string _persistenceArchetypeId;
 
     public string PersistenceArchetypeId => _persistenceArchetypeId;
+    string IEnemyArchetypeMetadata.EnemyName => enemyName;
+    float IEnemyArchetypeMetadata.MaxHealth => enemyHealth;
+    GameObject IEnemyArchetypeMetadata.DummyPrefab => DummyPrefab;
+    string IEnemyArchetypeMetadata.ConfigName => name;
 
     [Header("Enemy Parameters")]
     public string enemyName; // Имя врага

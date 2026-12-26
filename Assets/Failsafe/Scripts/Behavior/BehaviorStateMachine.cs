@@ -8,6 +8,8 @@ public class BehaviorStateMachine
     public BehaviorState CurrentState => _currentState;
     private List<BehaviorState> _states = new List<BehaviorState>();
     private List<BehaviorForcedState> _forcedStates;
+    public IReadOnlyList<BehaviorState> States => _states;
+    public IReadOnlyList<BehaviorForcedState> ForcedStates => _forcedStates;
 
     /// <summary>
     /// Конструктор машины состояний.
@@ -98,7 +100,7 @@ public class BehaviorStateMachine
     public void ForseChangeState<T>(float? duration = null) where T : BehaviorForcedState
     {
         var nextState = _forcedStates.FirstOrDefault(x => x.GetType() == typeof(T));
-        if (_currentState is EnemyDeathState || nextState == null)
+        if ((_currentState != null && _currentState.IsTerminal) || nextState == null)
         {
             return;
         }
@@ -117,6 +119,28 @@ public class BehaviorStateMachine
             _currentState = nextState;
             nextState.Enter(prevState, stateDuration);
         }
+    }
+
+    /// <summary>
+    /// QA/Debug helper: forces transition directly to any state in this state machine.
+    /// </summary>
+    public bool TryDebugForceState(BehaviorState targetState, float? forcedDuration = null)
+    {
+        if (targetState == null)
+            return false;
+
+        if (targetState == _currentState)
+            return true;
+
+        var prevState = _currentState;
+        prevState?.Exit();
+        _currentState = targetState;
+        if (targetState is BehaviorForcedState forced)
+            forced.Enter(prevState, forcedDuration);
+        else
+            targetState.Enter();
+
+        return true;
     }
 
     private void CacheAllStates()

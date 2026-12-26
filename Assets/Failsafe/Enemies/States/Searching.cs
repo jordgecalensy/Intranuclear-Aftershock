@@ -17,26 +17,62 @@ public class SearchingState : BehaviorState
     private Transform _transform;
     private NavMeshAgent _navMeshAgent;
     private Enemy_ScriptableObject _enemyConfig;
+    private readonly float _searchingSpeed;
+    private readonly float _searchingDuration;
+    private readonly float _searchRadius;
+    private readonly float _changePointInterval;
+    private readonly float _arrivalWaitTime;
     private EnemyMovePatterns _enemyMovePatterns;
     
     // ЗАМЕНА: Используем новый класс Motor
     private EnemyMovement _movement; 
     private EnemyMemory _enemyMemory;
 
-    public bool SearchingEnd() => _searchTimer >= _enemyConfig.SearchingDuration;
+    private float SearchingSpeed => _enemyConfig != null ? _enemyConfig.SearchingSpeed : _searchingSpeed;
+    private float SearchingDuration => _enemyConfig != null ? _enemyConfig.SearchingDuration : _searchingDuration;
+    private float SearchRadius => _enemyConfig != null ? _enemyConfig.SearchRadius : _searchRadius;
+    private float ChangePointInterval => _enemyConfig != null ? _enemyConfig.changePointInterval : _changePointInterval;
+    private float ArrivalWaitTime => _enemyConfig != null ? _enemyConfig.PatrollingWaitTime : _arrivalWaitTime;
+
+    public bool SearchingEnd() => _searchTimer >= SearchingDuration;
 
     // Конструктор обновлен: принимаем EnemyMovement вместо NavMeshActions
     public SearchingState(Sensor[] sensors, Transform currentTransform, EnemyMovePatterns enemyMovePatterns,
                           EnemyMovement movement, EnemyMemory enemyMemory, 
                           NavMeshAgent navMeshAgent, [CanBeNull] Enemy_ScriptableObject enemyConfig)
+        : this(
+            sensors,
+            currentTransform,
+            enemyMovePatterns,
+            movement,
+            enemyMemory,
+            navMeshAgent,
+            enemyConfig != null ? enemyConfig.SearchingSpeed : 3f,
+            enemyConfig != null ? enemyConfig.SearchingDuration : 2f,
+            enemyConfig != null ? enemyConfig.SearchRadius : 5f,
+            enemyConfig != null ? enemyConfig.changePointInterval : 1f,
+            enemyConfig != null ? enemyConfig.PatrollingWaitTime : 2f)
+    {
+        _enemyConfig = enemyConfig;
+    }
+
+    public SearchingState(Sensor[] sensors, Transform currentTransform, EnemyMovePatterns enemyMovePatterns,
+                          EnemyMovement movement, EnemyMemory enemyMemory,
+                          NavMeshAgent navMeshAgent,
+                          float searchingSpeed, float searchingDuration, float searchRadius,
+                          float changePointInterval, float arrivalWaitTime)
     {
         _sensors = sensors;
         _transform = currentTransform;
         _navMeshAgent = navMeshAgent;
-        _enemyConfig = enemyConfig;
         _enemyMovePatterns = enemyMovePatterns;
         _movement = movement;
         _enemyMemory = enemyMemory;
+        _searchingSpeed = searchingSpeed;
+        _searchingDuration = searchingDuration;
+        _searchRadius = searchRadius;
+        _changePointInterval = changePointInterval;
+        _arrivalWaitTime = arrivalWaitTime;
     }
 
     public override void Enter()
@@ -54,7 +90,7 @@ public class SearchingState : BehaviorState
         _searchDir = _enemyMemory.LastKnownPlayerDirection;
         
         // Команда Мотору: Иди в точку
-        _movement.MoveTo(_searchOrigin, _enemyConfig.SearchingSpeed);
+        _movement.MoveTo(_searchOrigin, SearchingSpeed);
         global::Failsafe.Debugging.GameplayLog.Trace("Enter SearchingState: going to last known player position");
     }
 
@@ -71,7 +107,7 @@ public class SearchingState : BehaviorState
                 _movement.Stop(); // Останавливаемся по прибытии
                 _hasReachedOrigin = true;
                 _isWaiting = true;
-                _waitTimer = _enemyConfig.PatrollingWaitTime;
+                _waitTimer = ArrivalWaitTime;
                 global::Failsafe.Debugging.GameplayLog.Trace("Reached last known player position, starting search phase");
             }
             return;
@@ -100,15 +136,15 @@ public class SearchingState : BehaviorState
         {
             _movement.Stop();
             _isWaiting = true;
-            _waitTimer = _enemyConfig.changePointInterval;
+            _waitTimer = ChangePointInterval;
         }
     }
 
     private void PickPoint(Vector3 center)
     {
         // Ваша логика выбора точки в конусе сохранена
-        _targetPoint = _enemyMovePatterns.RandomPointInForwardCone(_searchOrigin, _searchDir, _enemyConfig.SearchRadius, 65f);
-        _movement.MoveTo(_targetPoint, _enemyConfig.SearchingSpeed);
+        _targetPoint = _enemyMovePatterns.RandomPointInForwardCone(_searchOrigin, _searchDir, SearchRadius, 65f);
+        _movement.MoveTo(_targetPoint, SearchingSpeed);
     }
 
     public override void Exit()

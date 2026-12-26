@@ -54,6 +54,32 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
     [Inject]
     public void Construct(IEffectApplicationService effects) => _effects = effects;
 
+    public void ApplyBalanceSettings(
+        int grenadesPerBelt,
+        int flashGrenadesPerBelt,
+        float minRange,
+        float maxRange,
+        float throwCooldown,
+        float flightTime,
+        float retreatSpeed,
+        EffectBundle defensiveMeleeEffects,
+        float spentMeleeDamageMultiplier,
+        float spentMeleeCooldownMultiplier)
+    {
+        _grenadesPerBelt = Mathf.Max(1, grenadesPerBelt);
+        _flashGrenadesPerBelt = Mathf.Max(0, flashGrenadesPerBelt);
+        _minRange = Mathf.Max(0f, minRange);
+        _maxRange = Mathf.Max(_minRange, maxRange);
+        _throwCooldown = Mathf.Max(0f, throwCooldown);
+        _flightTime = Mathf.Max(0.1f, flightTime);
+        _retreatSpeed = Mathf.Max(0.1f, retreatSpeed);
+        _defensiveMeleeEffects = defensiveMeleeEffects;
+        _spentMeleeDamageMultiplier = Mathf.Max(1f, spentMeleeDamageMultiplier);
+        _spentMeleeCooldownMultiplier = Mathf.Clamp(spentMeleeCooldownMultiplier, 0.1f, 1f);
+        _remainingGrenades = BeltSize;
+        _hasReloaded = false;
+    }
+
     private void Awake()
     {
         _remainingGrenades = BeltSize;

@@ -25,6 +25,7 @@ namespace Failsafe.Player.Scripts
         private readonly DamageableComponent _damageable;
         private readonly PlayerView _playerView;
         private readonly EnemyRuntimeRegistry _enemyRegistry;
+        private readonly CombatThreatRegistry _combatThreatRegistry;
         private readonly GameConfig _gameConfig;
         private readonly PhysicsInteraction _physicsInteraction;
         private readonly PlayerHandsContainer _playerHandsContainer;
@@ -43,7 +44,8 @@ namespace Failsafe.Player.Scripts
             EnemyRuntimeRegistry enemyRegistry,
             GameConfig gameConfig,
             PhysicsInteraction physicsInteraction,
-            PlayerHandsContainer playerHandsContainer)
+            PlayerHandsContainer playerHandsContainer,
+            CombatThreatRegistry combatThreatRegistry = null)
         {
             _health =
                 health ?? throw new ArgumentNullException(nameof(health));
@@ -62,6 +64,7 @@ namespace Failsafe.Player.Scripts
             _enemyRegistry =
                 enemyRegistry ??
                 throw new ArgumentNullException(nameof(enemyRegistry));
+            _combatThreatRegistry = combatThreatRegistry;
             _gameConfig =
                 gameConfig ??
                 throw new ArgumentNullException(nameof(gameConfig));
@@ -175,6 +178,16 @@ namespace Failsafe.Player.Scripts
                 return RunCheckpointSafetyDecision.Blocked(
                     RunCheckpointBlockReason.Combat,
                     $"enemy '{enemy.name}' is engaged with the player");
+            }
+
+            if (_combatThreatRegistry != null &&
+                _combatThreatRegistry.HasActiveThreat(out string threatReason))
+            {
+                return RunCheckpointSafetyDecision.Blocked(
+                    RunCheckpointBlockReason.Combat,
+                    string.IsNullOrWhiteSpace(threatReason)
+                        ? "an active threat is engaged with the player"
+                        : threatReason);
             }
 
             float combatCooldownRemaining =

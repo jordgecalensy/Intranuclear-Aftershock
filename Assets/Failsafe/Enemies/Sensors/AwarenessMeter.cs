@@ -1,12 +1,42 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
+using Failsafe.Enemies.Modular;
 using UnityEngine;
 
 namespace Failsafe.Enemies.Sensors
 {
-    public class AwarenessMeter
+    public readonly struct AwarenessSettings
+    {
+        public readonly float FillSpeed;
+        public readonly float DecaySpeed;
+        public readonly float DecayDelay;
+        public readonly float AlertThreshold;
+        public readonly float ChaseThreshold;
+        public readonly float ChaseExitThreshold;
+
+        public AwarenessSettings(
+            float fillSpeed,
+            float decaySpeed,
+            float decayDelay,
+            float alertThreshold,
+            float chaseThreshold,
+            float chaseExitThreshold)
+        {
+            FillSpeed = fillSpeed;
+            DecaySpeed = decaySpeed;
+            DecayDelay = decayDelay;
+            AlertThreshold = alertThreshold;
+            ChaseThreshold = chaseThreshold;
+            ChaseExitThreshold = chaseExitThreshold;
+        }
+    }
+
+    public class AwarenessMeter : IEnemyTickable
     {
         [Header("Sensors")]
         private readonly Sensor[] _sensors;
+        private readonly List<Action<bool>> _sensorModeAppliers = new List<Action<bool>>();
 
         [Header("Настройки")]
         private float _fillSpeed = 80f;
@@ -27,16 +57,54 @@ namespace Failsafe.Enemies.Sensors
         private bool _hasLostPlayer = false;
 
         public float AlertnessValue => _alertness;
+
+        public void DebugSetAlertness(float value)
+        {
+            _alertness = Mathf.Clamp(value, 0f, 100f);
+            _decayDelayTimer = _decayDelay;
+            if (_alertness >= _chaseThreshold)
+            {
+                _hasEverChased = true;
+                _hasLostPlayer = false;
+                ApplyAlertSensorParams();
+            }
+            else if (_alertness <= 0.01f)
+            {
+                _hasEverChased = false;
+                _hasLostPlayer = false;
+                ApplyCalmSensorParams();
+            }
+        }
         
         public AwarenessMeter(Sensor[] sensors, Enemy_ScriptableObject enemyConfig)
         {
-            _sensors = sensors;
+            _sensors = sensors ?? Array.Empty<Sensor>();
             _enemyConfig = enemyConfig;
-            
+        }
+
+        public AwarenessMeter(Sensor[] sensors, AwarenessSettings settings)
+        {
+            _sensors = sensors ?? Array.Empty<Sensor>();
+            _enemyConfig = null;
+            _fillSpeed = settings.FillSpeed;
+            _decaySpeed = settings.DecaySpeed;
+            _decayDelay = settings.DecayDelay;
+            _alertThreshold = settings.AlertThreshold;
+            _chaseThreshold = settings.ChaseThreshold;
+            _chaseExitThreshold = settings.ChaseExitThreshold;
+        }
+
+        public void RegisterSensorModeApplier(Action<bool> applyForAlertMode)
+        {
+            if (applyForAlertMode != null && !_sensorModeAppliers.Contains(applyForAlertMode))
+                _sensorModeAppliers.Add(applyForAlertMode);
         }
 
         public void Initialize()
         {
+            if (_enemyConfig == null)
+                return;
+
             _fillSpeed = _enemyConfig.FillSpeed;
             _decaySpeed = _enemyConfig.DecaySpeed;
             _decayDelay = _enemyConfig.DecayDelay;
@@ -45,6 +113,8 @@ namespace Failsafe.Enemies.Sensors
             _chaseThreshold = _enemyConfig.ChaseThreshold;
             _chaseExitThreshold = _enemyConfig.ChaseExitThreshold;
         }
+
+        public void Tick() => Update();
 
         public bool IsChasing()
         {
@@ -153,12 +223,32 @@ namespace Failsafe.Enemies.Sensors
         
         public void ApplyCalmSensorParams()
         {
+            if (_sensorModeAppliers.Count > 0)
+            {
+                for (int i = 0; i < _sensorModeAppliers.Count; i++)
+                    _sensorModeAppliers[i](false);
+                return;
+            }
+
+            if (_enemyConfig == null)
+                return;
+
             SetVisionSensorParams(_enemyConfig.OriginDistanceSight, _enemyConfig.OrginAngleViev, _enemyConfig.VisualFocusTime);
             SetHearingSensorParams(_enemyConfig.OriginDistanceHearing, _enemyConfig.MinSoundStr, _enemyConfig.MaxSoundStr, _enemyConfig.HearFocusTime);
         }
 
         public void ApplyAlertSensorParams()
         {
+            if (_sensorModeAppliers.Count > 0)
+            {
+                for (int i = 0; i < _sensorModeAppliers.Count; i++)
+                    _sensorModeAppliers[i](true);
+                return;
+            }
+
+            if (_enemyConfig == null)
+                return;
+
             SetVisionSensorParams(_enemyConfig.AlertDistanceSight, _enemyConfig.AlertAngleViev, _enemyConfig.AlertVisualFocusTime);
             SetHearingSensorParams(_enemyConfig.AlertDistanceHearing, _enemyConfig.AlertMinSoundStr, _enemyConfig.MaxSoundStr, _enemyConfig.AlertHearFocusTime);
         }
