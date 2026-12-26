@@ -107,6 +107,12 @@ namespace Failsafe.Enemies.Nemesis
         [Min(0.5f)] public float SlashComboRange = 1.85f;
         [Min(1f)] public float SlashComboHitDamage = 35f;
         [Min(0.1f)] public float AttackCooldown = 1.0f;
+        [Tooltip("Множитель скорости преследования ВО ВРЕМЯ удара (0.92 * 5.2 ≈ 4.8 м/с — быстрее шага игрока 3.5 м/с, нельзя просто отойти).")]
+        [Range(0.2f, 1.2f)] public float AttackMoveSpeedMultiplier = 0.92f;
+        [Tooltip("Дистанция вплотную, на которой Немезида притормаживает при ударе, чтобы не залезать внутрь капсулы игрока.")]
+        [Min(0.5f)] public float AttackStopDistance = 1.10f;
+        [Tooltip("Скорость проигрывания анимаций ударов на слое UpperBody.")]
+        [Range(0.7f, 2f)] public float AttackAnimSpeed = 1.10f;
         public EffectBundle ImpaleHitEffects;
         public EffectBundle SlashHitEffects;
 

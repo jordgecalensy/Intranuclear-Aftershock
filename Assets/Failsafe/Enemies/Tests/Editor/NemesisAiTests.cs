@@ -528,10 +528,24 @@ namespace Failsafe.Enemies.Tests.Editor
             Assert.That(rig.ThreatRegistry.HasActiveThreat(out _), Is.True);
 
             // Move player into SlashCombo range -> transitions to CombatAttack selecting SlashCombo
-            rig.PlayerRoot.transform.position = rig.Agent.transform.position + Vector3.forward * 1.2f;
+            rig.PlayerRoot.transform.position = rig.Agent.transform.position + Vector3.forward * 1.6f;
             StepAgent(rig.Agent, 0.2f);
             Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisCombatAttackState>());
-            Assert.That(((NemesisCombatAttackState)rig.Agent.CurrentState).IsSlashCombo, Is.True);
+            var atkState = (NemesisCombatAttackState)rig.Agent.CurrentState;
+            Assert.That(atkState.IsSlashCombo, Is.True);
+            Assert.That(rig.Agent.Animator.IsUpperBodyAttackActive, Is.True, "Melee attack must play on UpperBody layer.");
+            Assert.That(atkState.IsPursuingDuringAttack, Is.True, "Nemesis must keep moving toward the player during her swing when > AttackStopDistance.");
+
+            // Player steps right into Nemesis's chest (<= AttackStopDistance) -> pauses forward push without cancelling upper-body swing
+            rig.PlayerRoot.transform.position = rig.Agent.transform.position + Vector3.forward * 0.8f;
+            StepAgent(rig.Agent, 0.1f);
+            Assert.That(atkState.IsPursuingDuringAttack, Is.False);
+            Assert.That(rig.Agent.Animator.IsUpperBodyAttackActive, Is.True);
+
+            // Player tries to back away mid-swing (2.2m) -> immediately resumes pursuit while still swinging!
+            rig.PlayerRoot.transform.position = rig.Agent.transform.position + Vector3.forward * 2.2f;
+            StepAgent(rig.Agent, 0.1f);
+            Assert.That(atkState.IsPursuingDuringAttack, Is.True, "Backing away mid-swing must be chased continuously.");
         }
 
         [Test]
@@ -614,6 +628,34 @@ namespace Failsafe.Enemies.Tests.Editor
 
             AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(NemesisAssetBuilder.ControllerAssetPath);
             Assert.That(controller, Is.Not.Null, "Nemesis.controller must exist.");
+            Assert.That(controller.layers.Length, Is.EqualTo(2), "Nemesis.controller must have Base Layer + UpperBody split layer.");
+
+            AvatarMask upperMask = AssetDatabase.LoadAssetAtPath<AvatarMask>(NemesisAssetBuilder.UpperBodyMaskAssetPath);
+            Assert.That(upperMask, Is.Not.Null, "NemesisUpperBody.mask must exist.");
+            Assert.That(controller.layers[1].name, Is.EqualTo("UpperBody"));
+            Assert.That(controller.layers[1].avatarMask, Is.EqualTo(upperMask));
+            Assert.That(controller.layers[1].blendingMode, Is.EqualTo(AnimatorLayerBlendingMode.Override));
+
+            bool hasActiveSpine = false;
+            bool hasInactiveLegOrPelvis = false;
+            for (int i = 0; i < upperMask.transformCount; i++)
+            {
+                string p = upperMask.GetTransformPath(i);
+                bool active = upperMask.GetTransformActive(i);
+                if (active && p.IndexOf("Spine", StringComparison.OrdinalIgnoreCase) >= 0)
+                    hasActiveSpine = true;
+                if (!active && (p.IndexOf("Thigh", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                p.IndexOf("Pelvis", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                p.IndexOf("Foot", StringComparison.OrdinalIgnoreCase) >= 0))
+                    hasInactiveLegOrPelvis = true;
+            }
+            Assert.That(hasActiveSpine, Is.True, "UpperBody mask must enable Spine/upper body bones.");
+            Assert.That(hasInactiveLegOrPelvis, Is.True, "UpperBody mask must leave lower body / leg bones driven by Base Layer.");
+
+            var upperStates = controller.layers[1].stateMachine.states.Select(s => s.state.name).ToHashSet();
+            Assert.That(upperStates.Contains("UpperBody_Empty"), Is.True);
+            Assert.That(upperStates.Contains("Nemesis_Attack_Impale"), Is.True);
+            Assert.That(upperStates.Contains("Nemesis_Attack_SlashCombo"), Is.True);
 
             ChildAnimatorState[] states = controller.layers[0].stateMachine.states;
             Assert.That(states.Length, Is.EqualTo(12), "Nemesis.controller must contain all 12 Nemesis states.");

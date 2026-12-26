@@ -64,6 +64,7 @@ namespace Failsafe.Enemies.Nemesis.Editor
         public const string AnimDir = RootDir + "/Animation";
         public const string ConfigAssetPath = RootDir + "/NemesisConfig.asset";
         public const string ControllerAssetPath = AnimDir + "/Nemesis.controller";
+        public const string UpperBodyMaskAssetPath = AnimDir + "/NemesisUpperBody.mask";
         public const string AgentPrefabPath = RootDir + "/Nemesis.prefab";
         public const string DirectorPrefabPath = RootDir + "/NemesisDirector.prefab";
         public const string CloakMaterialPath = RootDir + "/Materials/Nemesis_StealthCloak.mat";
@@ -141,13 +142,120 @@ namespace Failsafe.Enemies.Nemesis.Editor
             Avatar rigAvatar = ConfigureRigAvatar();
             Dictionary<string, AnimationClip> clips = ConfigureAnimationClips(rigAvatar);
             NemesisConfig config = EnsureConfigAsset();
-            AnimatorController controller = BuildAnimatorController(clips);
+            AvatarMask upperBodyMask = BuildUpperBodyAvatarMask();
+            AnimatorController controller = BuildAnimatorController(clips, upperBodyMask);
             GameObject agentPrefab = BuildAgentPrefab(rigAvatar, controller, config);
             BuildDirectorPrefab(config, agentPrefab);
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[NemesisAssetBuilder] Successfully built NemesisConfig, 12 configured clips, Nemesis.controller, Nemesis.prefab, and NemesisDirector.prefab.");
+            Debug.Log("[NemesisAssetBuilder] Successfully built NemesisConfig, 12 configured clips, NemesisUpperBody.mask, 2-layer Nemesis.controller, Nemesis.prefab, and NemesisDirector.prefab.");
+        }
+
+        /// <summary>
+        /// In-place rebuild of NemesisUpperBody.mask + 2-layer Nemesis.controller (preserves controller GUID & prefab refs).
+        /// </summary>
+        [MenuItem("Tools/Failsafe/Enemies/Rebuild Nemesis UpperBody Mask & Controller")]
+        public static void RebuildControllerWithUpperBodySplit()
+        {
+            Dictionary<string, AnimationClip> clips = LoadExistingClips();
+            AvatarMask upperBodyMask = BuildUpperBodyAvatarMask();
+            BuildAnimatorController(clips, upperBodyMask);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log("[NemesisAssetBuilder] Rebuilt NemesisUpperBody.mask and 2-layer Nemesis.controller in-place.");
+        }
+
+        private static Dictionary<string, AnimationClip> LoadExistingClips()
+        {
+            var result = new Dictionary<string, AnimationClip>(StringComparer.Ordinal);
+            foreach (ClipSpec spec in ClipSpecs)
+            {
+                string fbxPath = $"{AnimDir}/{spec.FbxFileName}";
+                AnimationClip clip = AssetDatabase.LoadAllAssetsAtPath(fbxPath)
+                    .OfType<AnimationClip>()
+                    .FirstOrDefault(c => !c.name.StartsWith("__preview__", StringComparison.Ordinal));
+                if (clip == null)
+                    throw new InvalidOperationException($"Missing AnimationClip in {fbxPath}. Run BuildAll first.");
+                result[spec.StateName] = clip;
+            }
+            return result;
+        }
+
+        private static AvatarMask BuildUpperBodyAvatarMask()
+        {
+            GameObject fbxAsset = AssetDatabase.LoadAssetAtPath<GameObject>(RigFbxPath);
+            if (fbxAsset == null)
+                throw new InvalidOperationException($"Missing rig FBX at {RigFbxPath}");
+
+            AvatarMask mask = AssetDatabase.LoadAssetAtPath<AvatarMask>(UpperBodyMaskAssetPath);
+            if (mask == null)
+            {
+                mask = new AvatarMask();
+                AssetDatabase.CreateAsset(mask, UpperBodyMaskAssetPath);
+            }
+
+            // Disable all Humanoid body parts (Generic rig uses transform paths exclusively)
+            for (int i = 0; i < (int)AvatarMaskBodyPart.LastBodyPart; i++)
+                mask.SetHumanoidBodyPartActive((AvatarMaskBodyPart)i, false);
+
+            Transform root = fbxAsset.transform;
+            Transform[] allTransforms = fbxAsset.GetComponentsInChildren<Transform>(true);
+
+            var entries = new List<(string path, bool active)>(allTransforms.Length);
+            entries.Add((string.Empty, false));
+
+            for (int i = 0; i < allTransforms.Length; i++)
+            {
+                Transform t = allTransforms[i];
+                if (t == root)
+                    continue;
+
+                string relPath = AnimationUtility.CalculateTransformPath(t, root);
+                bool isUpper = IsUpperBodyTransform(t, root);
+                entries.Add((relPath, isUpper));
+            }
+
+            mask.transformCount = entries.Count;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                mask.SetTransformPath(i, entries[i].path);
+                mask.SetTransformActive(i, entries[i].active);
+            }
+
+            EditorUtility.SetDirty(mask);
+            int activeCount = entries.Count(e => e.active);
+            Debug.Log($"[NemesisAssetBuilder] Built {UpperBodyMaskAssetPath}: total={entries.Count}, upperBodyActive={activeCount}. Active sample: " +
+                      string.Join(", ", entries.Where(e => e.active).Select(e => e.path).Take(16)));
+            return mask;
+        }
+
+        private static bool IsUpperBodyTransform(Transform t, Transform root)
+        {
+            // Upper body starts at Spine (includes Spine, Thorax, Neck, Head, and all 4 blade arms/hands)
+            // while excluding Root, Pelvis, COG, Thigh, Shin, Foot, Toe, and Mesh objects!
+            Transform cur = t;
+            while (cur != null && cur != root)
+            {
+                string n = cur.name;
+                if (string.Equals(n, "Spine", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(n, "Thorax", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(n, "Chest", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(n, "Neck", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(n, "Head", StringComparison.OrdinalIgnoreCase) ||
+                    n.IndexOf("Shoulder", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("UpperArm", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Forearm", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Hand", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    n.IndexOf("Blade", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return true;
+                }
+
+                cur = cur.parent;
+            }
+
+            return false;
         }
 
         private static Avatar ConfigureRigAvatar()
@@ -247,15 +355,35 @@ namespace Failsafe.Enemies.Nemesis.Editor
             return config;
         }
 
-        private static AnimatorController BuildAnimatorController(Dictionary<string, AnimationClip> clips)
+        private static AnimatorController BuildAnimatorController(Dictionary<string, AnimationClip> clips, AvatarMask upperBodyMask)
         {
-            if (AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerAssetPath) != null)
-                AssetDatabase.DeleteAsset(ControllerAssetPath);
+            AnimatorController controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerAssetPath);
+            if (controller == null)
+                controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerAssetPath);
 
-            AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerAssetPath);
-            controller.AddParameter("LocomotionSpeed", AnimatorControllerParameterType.Float);
+            // Clear existing layers (beyond Base Layer) and parameters in-place so the controller GUID never changes!
+            while (controller.layers.Length > 1)
+                controller.RemoveLayer(controller.layers.Length - 1);
+            while (controller.parameters.Length > 0)
+                controller.RemoveParameter(controller.parameters.Length - 1);
+
+            controller.AddParameter(new AnimatorControllerParameter
+            {
+                name = "LocomotionSpeed",
+                type = AnimatorControllerParameterType.Float,
+                defaultFloat = 1f
+            });
+            controller.AddParameter(new AnimatorControllerParameter
+            {
+                name = "ActionSpeed",
+                type = AnimatorControllerParameterType.Float,
+                defaultFloat = 1f
+            });
 
             AnimatorStateMachine rootSm = controller.layers[0].stateMachine;
+            foreach (ChildAnimatorState existing in rootSm.states)
+                rootSm.RemoveState(existing.state);
+
             AnimatorState defaultState = null;
 
             for (int i = 0; i < ClipSpecs.Length; i++)
@@ -269,12 +397,59 @@ namespace Failsafe.Enemies.Nemesis.Editor
                 state.motion = clips[spec.StateName];
                 state.writeDefaultValues = false;
 
+                if (spec.StateName == "Nemesis_Walk_Stalk" || spec.StateName == "Nemesis_Run_Chase")
+                {
+                    state.speedParameterActive = true;
+                    state.speedParameter = "LocomotionSpeed";
+                }
+                else if (!spec.Loop)
+                {
+                    state.speedParameterActive = true;
+                    state.speedParameter = "ActionSpeed";
+                }
+
                 if (spec.StateName == "Nemesis_Idle_Recon")
                     defaultState = state;
             }
 
             if (defaultState != null)
                 rootSm.defaultState = defaultState;
+
+            // Layer 1: UpperBody masked Override layer for moving melee attacks (Impale / SlashCombo)
+            var upperSm = new AnimatorStateMachine
+            {
+                name = "UpperBody",
+                hideFlags = HideFlags.HideInHierarchy
+            };
+            AssetDatabase.AddObjectToAsset(upperSm, controller);
+
+            AnimatorState emptyState = upperSm.AddState("UpperBody_Empty", new Vector3(260f, 0f, 0f));
+            emptyState.motion = null;
+            emptyState.writeDefaultValues = false;
+            upperSm.defaultState = emptyState;
+
+            AnimatorState upperImpale = upperSm.AddState("Nemesis_Attack_Impale", new Vector3(520f, 0f, 0f));
+            upperImpale.motion = clips["Nemesis_Attack_Impale"];
+            upperImpale.writeDefaultValues = false;
+            upperImpale.speedParameterActive = true;
+            upperImpale.speedParameter = "ActionSpeed";
+
+            AnimatorState upperSlash = upperSm.AddState("Nemesis_Attack_SlashCombo", new Vector3(520f, 90f, 0f));
+            upperSlash.motion = clips["Nemesis_Attack_SlashCombo"];
+            upperSlash.writeDefaultValues = false;
+            upperSlash.speedParameterActive = true;
+            upperSlash.speedParameter = "ActionSpeed";
+
+            var upperLayer = new AnimatorControllerLayer
+            {
+                name = "UpperBody",
+                stateMachine = upperSm,
+                avatarMask = upperBodyMask,
+                blendingMode = AnimatorLayerBlendingMode.Override,
+                defaultWeight = 0f,
+                syncedLayerIndex = -1
+            };
+            controller.AddLayer(upperLayer);
 
             EditorUtility.SetDirty(controller);
             return controller;

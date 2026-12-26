@@ -5,8 +5,10 @@ using UnityEngine;
 namespace Failsafe.Enemies.Nemesis.States
 {
     /// <summary>
-    /// Hunt combat melee state supporting both Nemesis_Attack_Impale (longer lunge, 1 heavy hit)
-    /// and Nemesis_Attack_SlashCombo (close twin-blade double slash, 2 distinct hit windows).
+    /// Hunt combat melee state with UpperBody / LowerBody animation split:
+    /// - UpperBody masked layer plays Nemesis_Attack_Impale or Nemesis_Attack_SlashCombo (torso + 4 blade arms).
+    /// - Base Layer keeps driving legs (Nemesis_Run_Chase / Nemesis_Idle_Combat) while Nemesis continues
+    ///   pursuing the player at AttackMoveSpeedMultiplier * HuntChaseSpeed so the player cannot trivially walk out of swings!
     /// </summary>
     public sealed class NemesisCombatAttackState : BehaviorState
     {
@@ -15,11 +17,14 @@ namespace Failsafe.Enemies.Nemesis.States
         private bool _isSlashCombo;
         private float _elapsed;
         private float _cooldownElapsed;
+        private float _repathCooldown;
+        private float _attackSpeed;
         private bool _attackFinished;
 
         public bool IsSlashCombo => _isSlashCombo;
         public bool IsAttackAnimationFinished => _attackFinished;
         public bool IsDone => _attackFinished && _cooldownElapsed >= _ctx.Config.AttackCooldown;
+        public bool IsPursuingDuringAttack { get; private set; }
 
         public NemesisCombatAttackState(NemesisStateContext ctx)
         {
@@ -31,10 +36,18 @@ namespace Failsafe.Enemies.Nemesis.States
             base.Enter();
             _elapsed = 0f;
             _cooldownElapsed = 0f;
+            _repathCooldown = 0f;
             _attackFinished = false;
+            IsPursuingDuringAttack = false;
+            _attackSpeed = Mathf.Max(0.5f, _ctx.Config.AttackAnimSpeed);
 
-            _ctx.Movement?.Stop();
             _ctx.EndAllMeleeSwings();
+            _ctx.HeadLook?.SetPeekLean(0f);
+
+            Transform eyeTarget = _ctx.Gaze != null && _ctx.Gaze.PlayerCamera != null
+                ? _ctx.Gaze.PlayerCamera.transform
+                : _ctx.Gaze?.PlayerTransform;
+            _ctx.HeadLook?.SetLookTarget(eyeTarget, 0.35f);
 
             float dist = _ctx.Agent.GetHorizontalDistanceToPlayer();
             _isSlashCombo = dist <= _ctx.Config.SlashComboRange;
@@ -46,9 +59,9 @@ namespace Failsafe.Enemies.Nemesis.States
                 _ctx.Animator.MeleeAttackFinished += OnMeleeAttackFinished;
 
                 if (_isSlashCombo)
-                    _ctx.Animator.PlayAttackSlashCombo();
+                    _ctx.Animator.PlayUpperBodyAttackSlashCombo(_attackSpeed);
                 else
-                    _ctx.Animator.PlayAttackImpale();
+                    _ctx.Animator.PlayUpperBodyAttackImpale(_attackSpeed);
             }
         }
 
@@ -58,15 +71,15 @@ namespace Failsafe.Enemies.Nemesis.States
             _ctx.Agent.TickHuntTimer(dt);
 
             Transform player = _ctx.Gaze != null ? _ctx.Gaze.PlayerTransform : null;
-            if (player != null)
-                _ctx.Movement?.LookAt(player.position);
+            UpdatePursuitLocomotion(player, dt);
 
             if (!_attackFinished)
             {
                 _elapsed += dt;
-                float expectedDuration = (_isSlashCombo
+                float clipDuration = _isSlashCombo
                     ? NemesisAnimator.AttackSlashComboDuration
-                    : NemesisAnimator.AttackImpaleDuration) + 0.05f;
+                    : NemesisAnimator.AttackImpaleDuration;
+                float expectedDuration = (clipDuration / _attackSpeed) + 0.05f;
                 if (_elapsed >= expectedDuration)
                     CompleteAttackAnimation();
             }
@@ -83,10 +96,55 @@ namespace Failsafe.Enemies.Nemesis.States
                 _ctx.Animator.MeleeHitWindowOpened -= OnMeleeHitWindowOpened;
                 _ctx.Animator.MeleeHitWindowClosed -= OnMeleeHitWindowClosed;
                 _ctx.Animator.MeleeAttackFinished -= OnMeleeAttackFinished;
+                _ctx.Animator.StopUpperBodyAction(immediate: false);
             }
 
             _ctx.EndAllMeleeSwings();
+            IsPursuingDuringAttack = false;
             base.Exit();
+        }
+
+        private void UpdatePursuitLocomotion(Transform player, float dt)
+        {
+            if (player == null || _ctx.Agent.IsHuntExpired)
+            {
+                IsPursuingDuringAttack = false;
+                _ctx.Movement?.Stop();
+                _ctx.Animator?.PlayIdleCombat();
+                return;
+            }
+
+            float dist = _ctx.Agent.GetHorizontalDistanceToPlayer();
+            float stopDist = Mathf.Max(0.5f, _ctx.Config.AttackStopDistance);
+            float moveSpeed = _attackFinished
+                ? _ctx.Config.HuntChaseSpeed
+                : _ctx.Config.HuntChaseSpeed * Mathf.Clamp(_ctx.Config.AttackMoveSpeedMultiplier, 0.2f, 1.2f);
+
+            if (dist > stopDist)
+            {
+                IsPursuingDuringAttack = true;
+                _repathCooldown -= dt;
+                if (_repathCooldown <= 0f)
+                {
+                    _ctx.Movement?.MoveTo(player.position, moveSpeed);
+                    _repathCooldown = 0.08f;
+                }
+
+                // Keep facing tightly toward player even while closing the final 1-2m so blades stay aligned
+                _ctx.Movement?.LookAt(player.position);
+
+                float currentSpeed = _ctx.Movement != null && _ctx.Movement.CurrentSpeed > 0.25f
+                    ? _ctx.Movement.CurrentSpeed
+                    : moveSpeed;
+                _ctx.Animator?.PlayRunChase(currentSpeed, _ctx.Config.RunChaseBaseSpeed);
+            }
+            else
+            {
+                IsPursuingDuringAttack = false;
+                _ctx.Movement?.Stop();
+                _ctx.Movement?.LookAt(player.position);
+                _ctx.Animator?.PlayIdleCombat();
+            }
         }
 
         private void OnMeleeHitWindowOpened()
@@ -124,7 +182,7 @@ namespace Failsafe.Enemies.Nemesis.States
 
             _attackFinished = true;
             _ctx.EndAllMeleeSwings();
-            _ctx.Animator?.PlayIdleCombat();
+            _ctx.Animator?.StopUpperBodyAction(immediate: false);
         }
     }
 }

@@ -57,7 +57,8 @@ namespace Failsafe.Enemies.Nemesis.States
 
         public override void Exit()
         {
-            _ctx.Movement?.Stop();
+            // Keep running momentum alive when transitioning seamlessly into NemesisCombatAttackState
+            // (Vanish, Disabled, and FlashBurnout each call Movement.Stop() on Enter).
             base.Exit();
         }
     }

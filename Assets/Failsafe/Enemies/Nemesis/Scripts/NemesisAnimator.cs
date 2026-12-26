@@ -19,6 +19,8 @@ namespace Failsafe.Enemies.Nemesis
         public const float AttackSlashComboDuration = 1.80f;
         public const float StunFlashBurnoutDuration = 2.50f;
 
+        public const int UpperBodyLayerIndex = 1;
+
         public static readonly int StateIdleRecon = Animator.StringToHash("Base Layer.Nemesis_Idle_Recon");
         public static readonly int StateWalkStalk = Animator.StringToHash("Base Layer.Nemesis_Walk_Stalk");
         public static readonly int StateStealthEnter = Animator.StringToHash("Base Layer.Nemesis_Stealth_Enter");
@@ -32,15 +34,24 @@ namespace Failsafe.Enemies.Nemesis
         public static readonly int StateAttackSlashCombo = Animator.StringToHash("Base Layer.Nemesis_Attack_SlashCombo");
         public static readonly int StateStunFlashBurnout = Animator.StringToHash("Base Layer.Nemesis_Stun_FlashBurnout");
 
+        public static readonly int StateUpperEmpty = Animator.StringToHash("UpperBody.UpperBody_Empty");
+        public static readonly int StateUpperAttackImpale = Animator.StringToHash("UpperBody.Nemesis_Attack_Impale");
+        public static readonly int StateUpperAttackSlashCombo = Animator.StringToHash("UpperBody.Nemesis_Attack_SlashCombo");
+
         public static readonly int ParamLocomotionSpeed = Animator.StringToHash("LocomotionSpeed");
+        public static readonly int ParamActionSpeed = Animator.StringToHash("ActionSpeed");
 
         [SerializeField] private Animator _animator;
 
         private int _currentStateHash;
-        private float _baseAnimatorSpeed = 1f;
+        private float _upperBodyWeight;
+        private float _upperBodyTargetWeight;
+        private float _upperBodyBlendSpeed = 12f;
+        private bool _upperBodyActive;
         private bool _paused;
 
         public Animator UnityAnimator => _animator;
+        public bool IsUpperBodyAttackActive => _upperBodyActive;
 
         // Animation Events fired by the 12 Nemesis clips
         public event Action StealthCloakStarted;       // Stealth_Enter f54
@@ -64,24 +75,41 @@ namespace Failsafe.Enemies.Nemesis
                 _animator = GetComponentInChildren<Animator>(true);
         }
 
+        private void Update()
+        {
+            if (_paused || _animator == null || !_animator.isActiveAndEnabled || _animator.layerCount <= UpperBodyLayerIndex)
+                return;
+
+            if (!Mathf.Approximately(_upperBodyWeight, _upperBodyTargetWeight))
+            {
+                _upperBodyWeight = Mathf.MoveTowards(_upperBodyWeight, _upperBodyTargetWeight, _upperBodyBlendSpeed * Time.deltaTime);
+                _animator.SetLayerWeight(UpperBodyLayerIndex, _upperBodyWeight);
+
+                if (_upperBodyWeight <= 0.001f && _upperBodyTargetWeight <= 0f)
+                {
+                    _upperBodyWeight = 0f;
+                    _animator.SetLayerWeight(UpperBodyLayerIndex, 0f);
+                    _animator.Play(StateUpperEmpty, UpperBodyLayerIndex, 0f);
+                }
+            }
+        }
+
         public void SetPaused(bool paused)
         {
             _paused = paused;
             if (_animator != null)
-                _animator.speed = paused ? 0f : _baseAnimatorSpeed;
+                _animator.speed = paused ? 0f : 1f;
         }
 
-        public void SetPlaybackSpeed(float speed)
+        public void PlayIdleRecon(float crossFade = 0.15f)
         {
-            _baseAnimatorSpeed = Mathf.Max(0.05f, speed);
-            if (_animator != null && !_paused)
-                _animator.speed = _baseAnimatorSpeed;
+            StopUpperBodyAction(immediate: false);
+            PlayLoopState(StateIdleRecon, 1f, crossFade);
         }
-
-        public void PlayIdleRecon(float crossFade = 0.15f) => PlayLoopState(StateIdleRecon, 1f, crossFade);
 
         public void PlayWalkStalk(float currentMoveSpeed, float baseClipSpeed = 0.74f, float crossFade = 0.12f)
         {
+            StopUpperBodyAction(immediate: false);
             float speedMul = Mathf.Clamp(currentMoveSpeed / Mathf.Max(0.1f, baseClipSpeed), 0.6f, 2.2f);
             PlayLoopState(StateWalkStalk, speedMul, crossFade);
         }
@@ -94,22 +122,51 @@ namespace Failsafe.Enemies.Nemesis
             PlayLoopState(StateRunChase, speedMul, crossFade);
         }
 
-        public void PlayStealthEnter(float speed = 1f) => PlayOneShot(StateStealthEnter, speed, 0.12f);
-        public void PlayStealthExit(float speed = 1f) => PlayOneShot(StateStealthExit, speed, 0.05f);
-        public void PlayFlashCharge(float speed = 1f) => PlayOneShot(StateFlashCharge, speed, 0.1f);
-        public void PlayFlashFire(float speed = 1f) => PlayOneShot(StateFlashFire, speed, 0.04f);
-        public void PlayTransformToCombat(float speed = 1f) => PlayOneShot(StateTransformToCombat, speed, 0.05f);
-        public void PlayAttackImpale(float speed = 1f) => PlayOneShot(StateAttackImpale, speed, 0.08f);
-        public void PlayAttackSlashCombo(float speed = 1f) => PlayOneShot(StateAttackSlashCombo, speed, 0.08f);
-        public void PlayStunFlashBurnout(float speed = 1f) => PlayOneShot(StateStunFlashBurnout, speed, 0.04f);
+        public void PlayStealthEnter(float speed = 1f) => PlayFullBodyOneShot(StateStealthEnter, speed, 0.12f);
+        public void PlayStealthExit(float speed = 1f) => PlayFullBodyOneShot(StateStealthExit, speed, 0.05f);
+        public void PlayFlashCharge(float speed = 1f) => PlayFullBodyOneShot(StateFlashCharge, speed, 0.1f);
+        public void PlayFlashFire(float speed = 1f) => PlayFullBodyOneShot(StateFlashFire, speed, 0.04f);
+        public void PlayTransformToCombat(float speed = 1f) => PlayFullBodyOneShot(StateTransformToCombat, speed, 0.05f);
+        public void PlayAttackImpale(float speed = 1f) => PlayFullBodyOneShot(StateAttackImpale, speed, 0.08f);
+        public void PlayAttackSlashCombo(float speed = 1f) => PlayFullBodyOneShot(StateAttackSlashCombo, speed, 0.08f);
+        public void PlayStunFlashBurnout(float speed = 1f) => PlayFullBodyOneShot(StateStunFlashBurnout, speed, 0.04f);
+
+        /// <summary>
+        /// Plays Impale on the UpperBody masked layer while Base Layer keeps driving lower-body running/idle!
+        /// </summary>
+        public void PlayUpperBodyAttackImpale(float speed = 1f) => PlayUpperBodyOneShot(StateUpperAttackImpale, StateAttackImpale, speed, 0.06f);
+
+        /// <summary>
+        /// Plays SlashCombo on the UpperBody masked layer while Base Layer keeps driving lower-body running/idle!
+        /// </summary>
+        public void PlayUpperBodyAttackSlashCombo(float speed = 1f) => PlayUpperBodyOneShot(StateUpperAttackSlashCombo, StateAttackSlashCombo, speed, 0.06f);
+
+        public void StopUpperBodyAction(bool immediate = false)
+        {
+            _upperBodyActive = false;
+            _upperBodyTargetWeight = 0f;
+            _upperBodyBlendSpeed = 9f;
+
+            if (_animator == null || !_animator.isActiveAndEnabled || _animator.layerCount <= UpperBodyLayerIndex)
+                return;
+
+            if (immediate)
+            {
+                _upperBodyWeight = 0f;
+                _animator.SetLayerWeight(UpperBodyLayerIndex, 0f);
+                _animator.Play(StateUpperEmpty, UpperBodyLayerIndex, 0f);
+            }
+        }
 
         private void PlayLoopState(int stateHash, float speedMultiplier, float crossFade)
         {
-            SetPlaybackSpeed(speedMultiplier);
             if (_animator == null || !_animator.isActiveAndEnabled || _animator.runtimeAnimatorController == null)
                 return;
 
-            _animator.SetFloat(ParamLocomotionSpeed, speedMultiplier);
+            if (!_paused)
+                _animator.speed = 1f;
+
+            _animator.SetFloat(ParamLocomotionSpeed, Mathf.Max(0.05f, speedMultiplier));
             if (_currentStateHash == stateHash)
                 return;
 
@@ -117,14 +174,42 @@ namespace Failsafe.Enemies.Nemesis
             _animator.CrossFadeInFixedTime(stateHash, crossFade, 0, 0f);
         }
 
-        private void PlayOneShot(int stateHash, float speedMultiplier, float crossFade)
+        private void PlayFullBodyOneShot(int stateHash, float speedMultiplier, float crossFade)
         {
-            SetPlaybackSpeed(speedMultiplier);
+            StopUpperBodyAction(immediate: true);
             _currentStateHash = stateHash;
             if (_animator == null || !_animator.isActiveAndEnabled || _animator.runtimeAnimatorController == null)
                 return;
 
+            if (!_paused)
+                _animator.speed = 1f;
+
+            _animator.SetFloat(ParamActionSpeed, Mathf.Max(0.05f, speedMultiplier));
             _animator.CrossFadeInFixedTime(stateHash, crossFade, 0, 0f);
+        }
+
+        private void PlayUpperBodyOneShot(int upperStateHash, int fallbackBaseHash, float speedMultiplier, float crossFade)
+        {
+            _upperBodyActive = true;
+
+            if (_animator == null || !_animator.isActiveAndEnabled || _animator.runtimeAnimatorController == null)
+                return;
+
+            if (_animator.layerCount <= UpperBodyLayerIndex)
+            {
+                PlayFullBodyOneShot(fallbackBaseHash, speedMultiplier, crossFade);
+                return;
+            }
+
+            if (!_paused)
+                _animator.speed = 1f;
+
+            _animator.SetFloat(ParamActionSpeed, Mathf.Max(0.05f, speedMultiplier));
+            _upperBodyTargetWeight = 1f;
+            _upperBodyBlendSpeed = 14f;
+            _upperBodyWeight = Mathf.Max(_upperBodyWeight, 0.35f);
+            _animator.SetLayerWeight(UpperBodyLayerIndex, _upperBodyWeight);
+            _animator.CrossFadeInFixedTime(upperStateHash, crossFade, UpperBodyLayerIndex, 0f);
         }
 
         // Animation Event receiver hooks (exact method names baked into Nemesis.controller clips)
