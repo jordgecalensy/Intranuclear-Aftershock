@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _persistenceArchetypeId: walker
   _enemyName: Walker
-  _maxHealth: 125
+  _maxHealth: 100
   _acceleration: 120
   _angularSpeed: 120
   _dummyPrefab: {fileID: 2521625710871764778, guid: 64bc8ea45d5c24b47b98b27a11ed7dd5, type: 3}
@@ -41,26 +41,26 @@ MonoBehaviour:
     - rid: 7145943272335081495
       type: {class: VisionSensorModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
-        OriginDistanceSight: 20
-        OriginAngleView: 45
+        OriginDistanceSight: 17
+        OriginAngleView: 35
         VisualFocusTime: 3
-        AlertDistanceSight: 30
-        AlertAngleView: 65
+        AlertDistanceSight: 27
+        AlertAngleView: 55
         AlertVisualFocusTime: 0.2
     - rid: 7145943272335081496
       type: {class: HearingSensorModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
-        OriginDistanceHearing: 10
+        OriginDistanceHearing: 5
         MinSoundStrength: 1
         MaxSoundStrength: 10
         HearFocusTime: 0.5
-        AlertDistanceHearing: 20
+        AlertDistanceHearing: 10
         AlertMinSoundStrength: 2
         AlertHearFocusTime: 0.2
     - rid: 7145943272335081497
       type: {class: PatrolSearchModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
-        PatrolSpeed: 4
+        PatrolSpeed: 3
         PatrolWaitTime: 2
         CheckRadius: 5
         CheckDuration: 10
@@ -74,16 +74,16 @@ MonoBehaviour:
     - rid: 7145943272335081498
       type: {class: ChaseModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
-        ChaseSpeed: 6
+        ChaseSpeed: 4
         RequireVisionToAttack: 1
     - rid: 7145943272335081499
       type: {class: RangedAttackModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
         AttackMode: 0
-        Damage: 4
+        Damage: 8
         AttackRangeMin: 8
         AttackRangeMax: 15
-        AttackDuration: 4
+        AttackDuration: 7
         AttackDelay: 0.3
         AttackCooldown: 1
         RequireVision: 1
