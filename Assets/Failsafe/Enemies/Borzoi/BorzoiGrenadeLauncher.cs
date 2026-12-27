@@ -118,9 +118,6 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
 
     public bool CanPlanThrowWhileKiting(Vector3 target) => TryPlanThrow(target, allowBelowMinRange: true, extraMaxRange: 0f, out _, out _);
 
-    public bool CanPlanThrowCommitted(Vector3 target, bool allowBelowMinRange, float extraMaxRange) =>
-        TryPlanThrow(target, allowBelowMinRange, extraMaxRange, out _, out _);
-
     private bool TryPlanThrow(
         Vector3 target,
         bool allowBelowMinRange,
@@ -148,14 +145,7 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
             flightTime, transform, isFlash, out velocity);
     }
 
-    public bool TryThrow(Vector3 target) => TryThrowInternal(target, allowBelowMinRange: false, extraMaxRange: 0f);
-
-    public bool TryThrowWhileKiting(Vector3 target) => TryThrowInternal(target, allowBelowMinRange: true, extraMaxRange: 0f);
-
-    public bool TryThrowCommitted(Vector3 target, bool allowBelowMinRange, float extraMaxRange = 4.5f) =>
-        TryThrowInternal(target, allowBelowMinRange, extraMaxRange);
-
-    private bool TryThrowInternal(Vector3 target, bool allowBelowMinRange, float extraMaxRange)
+    public bool TryThrowCommitted(Vector3 target, bool allowBelowMinRange, float extraMaxRange)
     {
         if (!TryPlanThrow(target, allowBelowMinRange, extraMaxRange, out var prefab, out Vector3 velocity))
             return false;

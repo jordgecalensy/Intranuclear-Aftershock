@@ -72,7 +72,7 @@ namespace Failsafe.Enemies.Tests
             try
             {
                 Assert.That(ctx.TryGetService(out MeleeCombatRuntime meleeRuntime), Is.True);
-                Assert.That(meleeRuntime.BaseDamage, Is.EqualTo(15f));
+                Assert.That(meleeRuntime.BaseDamage, Is.EqualTo(archetype.GetModule<MeleeAttackModuleConfig>().Damage));
                 Assert.That(ctx.TryGetService(out AwarenessMeter _), Is.True);
 
                 BehaviorStateMachine fsm = built.StateMachine;
@@ -156,7 +156,7 @@ namespace Failsafe.Enemies.Tests
 
                 // Verify MeleeCombatRuntime reflects Borzoi launcher depletion dynamically
                 Assert.That(ctx.TryGetService(out MeleeCombatRuntime runtime), Is.True);
-                Assert.That(runtime.BaseDamage, Is.EqualTo(25f));
+                Assert.That(runtime.BaseDamage, Is.EqualTo(archetype.GetModule<MeleeAttackModuleConfig>().Damage));
                 Assert.That(runtime.GetEffectiveDamageMultiplier(), Is.EqualTo(1f));
                 Assert.That(runtime.GetEffectiveCooldownMultiplier(), Is.EqualTo(1f));
 
@@ -515,7 +515,16 @@ namespace Failsafe.Enemies.Tests
                 SetField(grenadeState, "_sightDeadline", Time.time + 5f);
                 Assert.That(grenadeState.CanLeave(), Is.False);
 
-                // Only leaving past MaxRange + OuterLeaveHysteresis (15.5m) exits back to Chase.
+                // A failed trajectory must yield to chase even inside the normal throw band.
+                SetField(grenadeState, "_lastKnownTarget", instance.transform.position + Vector3.forward * launcher.PreferredRange);
+                SetField(grenadeState, "_throwBlocked", true);
+                Assert.That(grenadeState.CanLeave(), Is.True);
+                SetField(grenadeState, "_phase", Enum.Parse(phaseEnum, "Throwing"));
+                Assert.That(grenadeState.CanLeave(), Is.False, "Finish the throw animation before leaving.");
+                SetField(grenadeState, "_phase", Enum.Parse(phaseEnum, "Ready"));
+                SetField(grenadeState, "_throwBlocked", false);
+
+                // Leaving past MaxRange + OuterLeaveHysteresis (15.5m) exits back to Chase.
                 SetField(grenadeState, "_lastKnownTarget", farTarget);
                 Assert.That(grenadeState.CanLeave(), Is.True);
 

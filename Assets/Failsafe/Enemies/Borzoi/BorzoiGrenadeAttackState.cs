@@ -41,6 +41,7 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
     private float _animationDeadline;
     private bool _released;
     private bool _animationFailed;
+    private bool _throwBlocked;
 
     private bool _hasTargetPosition;
     private Vector3 _lastKnownTarget;
@@ -148,21 +149,30 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
             return true;
         }
 
-        if (!seesTarget)
+        if (!seesTarget || (_throwBlocked && Time.time < _nextThrowTime))
             return false;
 
-        if (_launcher.IsInRange(target))
+        bool inRange = _launcher.IsInRange(target);
+        if (!inRange && (!_enableKiteRetreat || !_launcher.IsWithinMaxRange(target) ||
+                         HorizontalDistanceTo(target) <= KiteMinEngageDistance))
+            return false;
+
+        // After a failed throw keep chasing until a safe trajectory is available.
+        if (inRange && !_throwBlocked)
             return true;
 
-        if (_enableKiteRetreat &&
-            _launcher.IsWithinMaxRange(target) &&
-            HorizontalDistanceTo(target) > KiteMinEngageDistance &&
-            _launcher.CanPlanThrowWhileKiting(target))
-        {
-            return true;
-        }
+        return TryPlanAttack(target);
+    }
 
-        return false;
+    private bool TryPlanAttack(Vector3 target)
+    {
+        bool canPlan = _enableKiteRetreat
+            ? _launcher.CanPlanThrowWhileKiting(target)
+            : _launcher.CanPlanThrow(target);
+        _throwBlocked = !canPlan;
+        if (_throwBlocked)
+            _nextThrowTime = Mathf.Max(_nextThrowTime, Time.time + AimRetryDelay);
+        return canPlan;
     }
 
     public bool CanLeave()
@@ -170,7 +180,7 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
         if (_phase != Phase.Ready)
             return false;
 
-        if (_animationFailed || !_launcher.IsReady || _launcher.IsDepleted)
+        if (_animationFailed || _throwBlocked || !_launcher.IsReady || _launcher.IsDepleted)
             return true;
 
         bool hasTarget = TryGetTrackedTarget(out Vector3 target);
@@ -279,15 +289,8 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
 
         if (!_launcher.IsDepleted && canThrowRange && Time.time >= _nextThrowTime)
         {
-            bool canPlan = _enableKiteRetreat
-                ? _launcher.CanPlanThrowWhileKiting(target)
-                : _launcher.CanPlanThrow(target);
-
-            if (!canPlan)
-            {
-                _nextThrowTime = Time.time + AimRetryDelay;
+            if (!TryPlanAttack(target))
                 return;
-            }
 
             _phase = Phase.Throwing;
             _released = false;
@@ -556,6 +559,7 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
         if (!thrown && _hasCommittedThrowTarget)
             thrown = _launcher.TryThrowCommitted(_committedThrowTarget, _enableKiteRetreat, CommittedThrowRangeGrace);
 
+        _throwBlocked = !thrown;
         if (thrown)
             GrenadeThrown?.Invoke();
         _nextThrowTime = Time.time + (thrown ? _launcher.ThrowCooldown : AimRetryDelay);

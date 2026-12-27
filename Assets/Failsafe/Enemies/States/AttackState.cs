@@ -106,7 +106,7 @@ public class AttackState : BehaviorState
                 _wasReloading = true;
             }
             
-            if (_targetAimPosition.HasValue) 
+            if (_targetAimPosition.HasValue)
                 _movement.LookAt(_targetAimPosition.Value);
             
             return; 
@@ -209,6 +209,6 @@ public class AttackState : BehaviorState
 
     private void ResetTargetLock()
     {
-        _targetAimPosition = null; 
+        _targetAimPosition = null;
     }
 }

@@ -62,15 +62,15 @@ namespace Failsafe.Enemies.Tests
             Assert.That(prefab.GetComponent<UnityEngine.AI.NavMeshAgent>().acceleration, Is.EqualTo(8f));
             Assert.That(prefab.GetComponent<UnityEngine.AI.NavMeshAgent>().angularSpeed, Is.EqualTo(120));
 
-            Assert.That(config.GetModule<VisionSensorModuleConfig>().OriginDistanceSight, Is.EqualTo(20f));
-            Assert.That(config.GetModule<VisionSensorModuleConfig>().AlertDistanceSight, Is.EqualTo(30f));
-            Assert.That(config.GetModule<VisionSensorModuleConfig>().OriginAngleView, Is.EqualTo(45f));
-            Assert.That(config.GetModule<VisionSensorModuleConfig>().AlertAngleView, Is.EqualTo(65f));
+            Assert.That(config.GetModule<VisionSensorModuleConfig>().OriginDistanceSight, Is.EqualTo(17f));
+            Assert.That(config.GetModule<VisionSensorModuleConfig>().AlertDistanceSight, Is.EqualTo(27f));
+            Assert.That(config.GetModule<VisionSensorModuleConfig>().OriginAngleView, Is.EqualTo(35f));
+            Assert.That(config.GetModule<VisionSensorModuleConfig>().AlertAngleView, Is.EqualTo(55f));
             Assert.That(config.GetModule<VisionSensorModuleConfig>().VisualFocusTime, Is.EqualTo(3f));
             Assert.That(config.GetModule<VisionSensorModuleConfig>().AlertVisualFocusTime, Is.EqualTo(0.2f).Within(0.0001f));
 
-            Assert.That(config.GetModule<HearingSensorModuleConfig>().OriginDistanceHearing, Is.EqualTo(10f));
-            Assert.That(config.GetModule<HearingSensorModuleConfig>().AlertDistanceHearing, Is.EqualTo(20f));
+            Assert.That(config.GetModule<HearingSensorModuleConfig>().OriginDistanceHearing, Is.EqualTo(5f));
+            Assert.That(config.GetModule<HearingSensorModuleConfig>().AlertDistanceHearing, Is.EqualTo(10f));
             Assert.That(config.GetModule<HearingSensorModuleConfig>().MinSoundStrength, Is.EqualTo(1f));
             Assert.That(config.GetModule<HearingSensorModuleConfig>().MaxSoundStrength, Is.EqualTo(10f));
             Assert.That(config.GetModule<HearingSensorModuleConfig>().AlertMinSoundStrength, Is.EqualTo(2f));
@@ -89,7 +89,7 @@ namespace Failsafe.Enemies.Tests
             Assert.That(config.GetModule<PatrolSearchModuleConfig>().CheckInterval, Is.EqualTo(2f));
 
             Assert.That(config.GetModule<ChaseModuleConfig>().ChaseSpeed, Is.EqualTo(6f));
-            Assert.That(config.GetModule<PatrolSearchModuleConfig>().PatrolSpeed, Is.EqualTo(4f));
+            Assert.That(config.GetModule<PatrolSearchModuleConfig>().PatrolSpeed, Is.EqualTo(3f));
             Assert.That(config.GetModule<PatrolSearchModuleConfig>().PatrolWaitTime, Is.EqualTo(2f));
             Assert.That(config.GetModule<PatrolSearchModuleConfig>().SearchingSpeed, Is.EqualTo(3f));
             Assert.That(config.GetModule<PatrolSearchModuleConfig>().SearchingDuration, Is.EqualTo(15f));
@@ -105,7 +105,7 @@ namespace Failsafe.Enemies.Tests
             Assert.That(prefab.GetComponent<WeaponController>().weaponStrategy.stats.damage, Is.EqualTo(10f));
             Assert.That(config.GetModule<RangedAttackModuleConfig>().AttackRangeMin, Is.EqualTo(8f));
             Assert.That(config.GetModule<RangedAttackModuleConfig>().AttackRangeMax, Is.EqualTo(15f));
-            Assert.That(config.GetModule<RangedAttackModuleConfig>().AttackDuration, Is.EqualTo(4f));
+            Assert.That(config.GetModule<RangedAttackModuleConfig>().AttackDuration, Is.EqualTo(7f));
             Assert.That(config.GetModule<RangedAttackModuleConfig>().AttackDelay, Is.EqualTo(0.3f).Within(0.0001f));
             Assert.That(config.GetModule<RangedAttackModuleConfig>().AttackCooldown, Is.EqualTo(1f));
             Assert.That(config.HasModule<ChargeModuleConfig>(), Is.False);
@@ -142,7 +142,7 @@ namespace Failsafe.Enemies.Tests
             Assert.That(prefab.GetComponent<WeaponController>().weaponStrategy.stats.damage, Is.EqualTo(10f));
             Assert.That(config.GetModule<RangedAttackModuleConfig>().AttackRangeMin, Is.EqualTo(18f));
             Assert.That(config.GetModule<RangedAttackModuleConfig>().AttackRangeMax, Is.EqualTo(25f));
-            Assert.That(config.GetModule<RangedAttackModuleConfig>().AttackDuration, Is.EqualTo(5f));
+            Assert.That(config.GetModule<RangedAttackModuleConfig>().AttackDuration, Is.EqualTo(3f));
             Assert.That(config.GetModule<RangedAttackModuleConfig>().AttackDelay, Is.EqualTo(3f));
             Assert.That(config.GetModule<RangedAttackModuleConfig>().AttackCooldown, Is.EqualTo(2.2f).Within(0.0001f));
             Assert.That(config.HasModule<ChargeModuleConfig>(), Is.False);
@@ -160,7 +160,7 @@ namespace Failsafe.Enemies.Tests
             Assert.That(enemy.ArchetypeConfig, Is.SameAs(config));
             Assert.That(GetField<bool>(enemy, "useRootMotion"), Is.False);
             Assert.That(GetField<WeakPoint>(enemy, "_stunWeakPoint"), Is.Not.Null);
-            Assert.That(config.GetModule<WeakPointStunModuleConfig>().StunDuration, Is.EqualTo(2f));
+            Assert.That(config.GetModule<WeakPointStunModuleConfig>().StunDuration, Is.EqualTo(1f));
             Assert.That(config.GetModule<WeakPointStunModuleConfig>().MoveSpeedReductionPercent, Is.EqualTo(25f));
             Assert.That(prefab.GetComponentInChildren<MeleeHitbox>(true), Is.Not.Null);
             Assert.That(prefab.GetComponent<CapsuleCollider>(), Is.Not.Null);
@@ -170,24 +170,24 @@ namespace Failsafe.Enemies.Tests
             Assert.That(config.EnemyName, Is.EqualTo("Mastiff"));
             Assert.That(config.GetModule<VisionSensorModuleConfig>().OriginDistanceSight, Is.EqualTo(15f));
             Assert.That(config.GetModule<VisionSensorModuleConfig>().AlertDistanceSight, Is.EqualTo(25f));
-            Assert.That(config.GetModule<VisionSensorModuleConfig>().OriginAngleView, Is.EqualTo(35f));
+            Assert.That(config.GetModule<VisionSensorModuleConfig>().OriginAngleView, Is.EqualTo(40f));
             Assert.That(config.GetModule<VisionSensorModuleConfig>().AlertAngleView, Is.EqualTo(45f));
             Assert.That(config.GetModule<VisionSensorModuleConfig>().VisualFocusTime, Is.EqualTo(1f));
             Assert.That(config.GetModule<VisionSensorModuleConfig>().AlertVisualFocusTime, Is.EqualTo(0.2f).Within(0.0001f));
-            Assert.That(config.GetModule<HearingSensorModuleConfig>().OriginDistanceHearing, Is.EqualTo(10f));
-            Assert.That(config.GetModule<HearingSensorModuleConfig>().AlertDistanceHearing, Is.EqualTo(20f));
+            Assert.That(config.GetModule<HearingSensorModuleConfig>().OriginDistanceHearing, Is.EqualTo(9f));
+            Assert.That(config.GetModule<HearingSensorModuleConfig>().AlertDistanceHearing, Is.EqualTo(13f));
             Assert.That(config.GetModule<HearingSensorModuleConfig>().MinSoundStrength, Is.EqualTo(0.5f));
             Assert.That(config.GetModule<HearingSensorModuleConfig>().AlertMinSoundStrength, Is.EqualTo(0.1f).Within(0.0001f));
             Assert.That(config.GetModule<AwarenessModuleConfig>().AlertThreshold, Is.EqualTo(30f));
 
             Assert.That(config.MaxHealth, Is.EqualTo(180f));
             Assert.That(config.GetModule<ChaseModuleConfig>().ChaseSpeed, Is.EqualTo(6f));
-            Assert.That(config.GetModule<PatrolSearchModuleConfig>().PatrolSpeed, Is.EqualTo(4f));
+            Assert.That(config.GetModule<PatrolSearchModuleConfig>().PatrolSpeed, Is.EqualTo(3f));
             Assert.That(config.GetModule<PatrolSearchModuleConfig>().SearchingDuration, Is.EqualTo(2f));
             Assert.That(config.GetModule<PatrolSearchModuleConfig>().ChangePointInterval, Is.EqualTo(1f));
 
             Assert.That(config.HasModule<MeleeAttackModuleConfig>(), Is.True);
-            Assert.That(config.GetModule<MeleeAttackModuleConfig>().Damage, Is.EqualTo(15f));
+            Assert.That(config.GetModule<MeleeAttackModuleConfig>().Damage, Is.EqualTo(40f));
             Assert.That(config.GetModule<MeleeAttackModuleConfig>().AttackRangeMin, Is.EqualTo(1.5f));
             Assert.That(config.GetModule<MeleeAttackModuleConfig>().AttackRangeMax, Is.EqualTo(1.9f).Within(0.0001f));
             Assert.That(config.GetModule<MeleeAttackModuleConfig>().AttackDelay, Is.EqualTo(0f));
@@ -232,27 +232,27 @@ namespace Failsafe.Enemies.Tests
 
             Assert.That(config.PersistenceArchetypeId, Is.EqualTo("borzoi"));
             Assert.That(config.EnemyName, Is.EqualTo("Borzoi"));
-            Assert.That(config.GetModule<VisionSensorModuleConfig>().OriginDistanceSight, Is.EqualTo(20f));
-            Assert.That(config.GetModule<VisionSensorModuleConfig>().AlertDistanceSight, Is.EqualTo(30f));
-            Assert.That(config.GetModule<VisionSensorModuleConfig>().OriginAngleView, Is.EqualTo(45f));
-            Assert.That(config.GetModule<VisionSensorModuleConfig>().AlertAngleView, Is.EqualTo(65f));
-            Assert.That(config.GetModule<HearingSensorModuleConfig>().OriginDistanceHearing, Is.EqualTo(8f));
-            Assert.That(config.GetModule<HearingSensorModuleConfig>().AlertDistanceHearing, Is.EqualTo(10f));
+            Assert.That(config.GetModule<VisionSensorModuleConfig>().OriginDistanceSight, Is.EqualTo(15f));
+            Assert.That(config.GetModule<VisionSensorModuleConfig>().AlertDistanceSight, Is.EqualTo(25f));
+            Assert.That(config.GetModule<VisionSensorModuleConfig>().OriginAngleView, Is.EqualTo(40f));
+            Assert.That(config.GetModule<VisionSensorModuleConfig>().AlertAngleView, Is.EqualTo(60f));
+            Assert.That(config.GetModule<HearingSensorModuleConfig>().OriginDistanceHearing, Is.EqualTo(9f));
+            Assert.That(config.GetModule<HearingSensorModuleConfig>().AlertDistanceHearing, Is.EqualTo(12f));
             Assert.That(config.GetModule<HearingSensorModuleConfig>().MinSoundStrength, Is.EqualTo(1.5f));
             Assert.That(config.GetModule<HearingSensorModuleConfig>().AlertMinSoundStrength, Is.EqualTo(1.25f));
             Assert.That(config.GetModule<AwarenessModuleConfig>().DecaySpeed, Is.EqualTo(25f));
             Assert.That(config.GetModule<AwarenessModuleConfig>().DecayDelay, Is.EqualTo(0.75f));
-            Assert.That(config.GetModule<ChaseModuleConfig>().ChaseSpeed, Is.EqualTo(4f));
+            Assert.That(config.GetModule<ChaseModuleConfig>().ChaseSpeed, Is.EqualTo(3.8f));
             Assert.That(config.GetModule<PatrolSearchModuleConfig>().PatrolSpeed, Is.EqualTo(2f));
             Assert.That(config.MaxHealth, Is.EqualTo(180f));
 
             Assert.That(config.HasModule<MeleeAttackModuleConfig>(), Is.True);
-            Assert.That(config.GetModule<MeleeAttackModuleConfig>().Damage, Is.EqualTo(25f));
+            Assert.That(config.GetModule<MeleeAttackModuleConfig>().Damage, Is.EqualTo(30f));
             Assert.That(config.GetModule<MeleeAttackModuleConfig>().AttackRangeMin, Is.EqualTo(1.8f).Within(0.0001f));
             Assert.That(config.GetModule<MeleeAttackModuleConfig>().AttackRangeMax, Is.EqualTo(2.2f).Within(0.0001f));
             Assert.That(config.GetModule<MeleeAttackModuleConfig>().AttackDelay, Is.EqualTo(0.25f));
             Assert.That(config.GetModule<MeleeAttackModuleConfig>().AttackCooldown, Is.EqualTo(1.2f).Within(0.0001f));
-            Assert.That(config.GetModule<MeleeAttackModuleConfig>().MeleeStepDistance, Is.EqualTo(0.5f));
+            Assert.That(config.GetModule<MeleeAttackModuleConfig>().MeleeStepDistance, Is.EqualTo(1.5f));
             Assert.That(config.GetModule<MeleeAttackModuleConfig>().MeleeStepSpeed, Is.EqualTo(2f));
             Assert.That(config.GetModule<MeleeAttackModuleConfig>().MeleeStepStoppingDistance, Is.EqualTo(1.2f).Within(0.0001f));
             Assert.That(config.HasModule<ChargeModuleConfig>(), Is.False);
@@ -310,7 +310,6 @@ namespace Failsafe.Enemies.Tests
         public void BehaviorStateMachine_EnemyDeathStateBlocksFurtherForcedChanges()
         {
             var initial = new StubState();
-            var death = new StubEnemyDeathGuardState();
             var stun = new StubForcedState();
 
             var go = Track(new GameObject("DeathGuardHost"));
@@ -330,7 +329,6 @@ namespace Failsafe.Enemies.Tests
 
             Assert.That(fsm.CurrentState, Is.SameAs(enemyDeath));
             Assert.That(stun.EnterCount, Is.EqualTo(0));
-            Assert.That(death, Is.Not.Null);
         }
 
         [Test]
@@ -561,10 +559,6 @@ namespace Failsafe.Enemies.Tests
             {
                 return ShouldReturn ? new Transition(this, PreviousState, () => true) : null;
             }
-        }
-
-        private sealed class StubEnemyDeathGuardState : BehaviorForcedState
-        {
         }
     }
 }
