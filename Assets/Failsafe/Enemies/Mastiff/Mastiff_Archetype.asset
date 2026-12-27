@@ -15,6 +15,8 @@ MonoBehaviour:
   _persistenceArchetypeId: mastiff
   _enemyName: Mastiff
   _maxHealth: 180
+  _acceleration: 120
+  _angularSpeed: 120
   _dummyPrefab: {fileID: 0}
   _modules:
   - rid: 7145943272335081486
@@ -41,7 +43,7 @@ MonoBehaviour:
       type: {class: VisionSensorModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
         OriginDistanceSight: 15
-        OriginAngleView: 35
+        OriginAngleView: 40
         VisualFocusTime: 1
         AlertDistanceSight: 25
         AlertAngleView: 45
@@ -49,23 +51,23 @@ MonoBehaviour:
     - rid: 7145943272335081488
       type: {class: HearingSensorModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
-        OriginDistanceHearing: 10
+        OriginDistanceHearing: 9
         MinSoundStrength: 0.5
         MaxSoundStrength: 10
         HearFocusTime: 1
-        AlertDistanceHearing: 20
+        AlertDistanceHearing: 13
         AlertMinSoundStrength: 0.1
         AlertHearFocusTime: 0.2
     - rid: 7145943272335081489
       type: {class: PatrolSearchModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
-        PatrolSpeed: 4
+        PatrolSpeed: 3
         PatrolWaitTime: 2
         CheckRadius: 5
         CheckDuration: 10
         CheckInterval: 2
         AlertDuration: 1.5
-        SearchingSpeed: 3
+        SearchingSpeed: 4
         SearchingDuration: 2
         SearchRadius: 5
         ChangePointInterval: 1
@@ -74,10 +76,11 @@ MonoBehaviour:
       type: {class: ChaseModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
         ChaseSpeed: 6
+        RequireVisionToAttack: 1
     - rid: 7145943272335081491
       type: {class: MeleeAttackModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
-        Damage: 15
+        Damage: 40
         AttackRangeMin: 1.5
         AttackRangeMax: 1.9
         AttackDelay: 0
@@ -117,5 +120,5 @@ MonoBehaviour:
     - rid: 7145943272335081493
       type: {class: WeakPointStunModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
-        StunDuration: 2
+        StunDuration: 1
         MoveSpeedReductionPercent: 25

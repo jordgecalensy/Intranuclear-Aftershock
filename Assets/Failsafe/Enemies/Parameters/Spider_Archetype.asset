@@ -58,7 +58,7 @@ MonoBehaviour:
     - rid: 7145943272335081482
       type: {class: PatrolSearchModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
-        PatrolSpeed: 4
+        PatrolSpeed: 2
         PatrolWaitTime: 2
         CheckRadius: 5
         CheckDuration: 10
@@ -73,12 +73,13 @@ MonoBehaviour:
       type: {class: ChaseModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
         ChaseSpeed: 6
+        RequireVisionToAttack: 1
     - rid: 7145943272335081484
       type: {class: RangedAttackModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
         AttackRangeMin: 18
         AttackRangeMax: 25
-        AttackDuration: 5
+        AttackDuration: 3
         AttackDelay: 3
         AttackCooldown: 2.2
         RequireVision: 1
