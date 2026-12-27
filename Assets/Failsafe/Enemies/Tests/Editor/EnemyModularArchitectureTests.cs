@@ -489,12 +489,15 @@ namespace Failsafe.Enemies.Tests
                 Assert.That(GetField<int>(grenadeState, "_actionLayerIndex"), Is.EqualTo(1));
                 Assert.That(GetField<bool>(grenadeState, "_enableKiteRetreat"), Is.True);
 
-                // Baseline range semantics stay intact while kiting supports targets below MinRange.
+                // Baseline range semantics stay intact while kiting and committed-throw grace work cleanly.
                 Vector3 closeTarget = instance.transform.position + Vector3.forward * 6f;
-                Vector3 farTarget = instance.transform.position + Vector3.forward * 14f;
+                Vector3 edgeTarget = instance.transform.position + Vector3.forward * 14.5f;
+                Vector3 farTarget = instance.transform.position + Vector3.forward * 20f;
                 Assert.That(launcher.IsInRange(closeTarget), Is.False);
                 Assert.That(launcher.IsWithinMaxRange(closeTarget), Is.True);
-                Assert.That(launcher.IsWithinMaxRange(farTarget), Is.False);
+                Assert.That(launcher.IsWithinMaxRange(edgeTarget), Is.False);
+                Assert.That(launcher.IsWithinMaxRange(edgeTarget, 2.5f), Is.True);
+                Assert.That(launcher.IsWithinMaxRange(farTarget, 4.5f), Is.False);
 
                 // Mid-throw and mid-reload must never be interrupted by CanLeave().
                 Type phaseEnum = typeof(BorzoiGrenadeAttackState).GetNestedType("Phase", BindingFlags.NonPublic);
@@ -505,10 +508,27 @@ namespace Failsafe.Enemies.Tests
                 SetField(grenadeState, "_phase", Enum.Parse(phaseEnum, "Reloading"));
                 Assert.That(grenadeState.CanLeave(), Is.False);
 
-                // While backpedaling is active, locomotion override reports retreat animation & suppresses Stop-Turn-Go.
-                SetField(grenadeState, "_isBackpedaling", true);
+                // Outer-edge hysteresis: stepping from 13m to 14.5m stays in GrenadeAttackState without twitching!
+                SetField(grenadeState, "_phase", Enum.Parse(phaseEnum, "Ready"));
+                SetField(grenadeState, "_hasTargetPosition", true);
+                SetField(grenadeState, "_lastKnownTarget", edgeTarget);
+                SetField(grenadeState, "_sightDeadline", Time.time + 5f);
+                Assert.That(grenadeState.CanLeave(), Is.False);
+
+                // Only leaving past MaxRange + OuterLeaveHysteresis (15.5m) exits back to Chase.
+                SetField(grenadeState, "_lastKnownTarget", farTarget);
+                Assert.That(grenadeState.CanLeave(), Is.True);
+
+                // Verify locomotion override for both Backpedaling (reverse legs) and Advancing (forward legs).
+                Type moveModeEnum = typeof(BorzoiGrenadeAttackState).GetNestedType("MoveMode", BindingFlags.NonPublic);
+                Assert.That(moveModeEnum, Is.Not.Null);
+                SetField(grenadeState, "_moveMode", Enum.Parse(moveModeEnum, "Backpedaling"));
                 Assert.That(grenadeState.SuppressStandardLocomotion, Is.True);
                 Assert.That(grenadeState.IsRetreatingAnimation, Is.True);
+
+                SetField(grenadeState, "_moveMode", Enum.Parse(moveModeEnum, "Advancing"));
+                Assert.That(grenadeState.SuppressStandardLocomotion, Is.True);
+                Assert.That(grenadeState.IsRetreatingAnimation, Is.False);
             }
             finally
             {

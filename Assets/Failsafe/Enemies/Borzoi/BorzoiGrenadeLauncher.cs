@@ -102,8 +102,11 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
     public bool IsTooClose(Vector3 target) =>
         (target - transform.position).sqrMagnitude < _minRange * _minRange;
 
-    public bool IsWithinMaxRange(Vector3 target) =>
-        (target - transform.position).sqrMagnitude <= _maxRange * _maxRange;
+    public bool IsWithinMaxRange(Vector3 target, float extraMaxRange = 0f)
+    {
+        float effectiveMax = _maxRange + Mathf.Max(0f, extraMaxRange);
+        return (target - transform.position).sqrMagnitude <= effectiveMax * effectiveMax;
+    }
 
     public bool IsInRange(Vector3 target)
     {
@@ -111,15 +114,27 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
         return distanceSquared >= _minRange * _minRange && distanceSquared <= _maxRange * _maxRange;
     }
 
-    public bool CanPlanThrow(Vector3 target) => TryPlanThrow(target, allowBelowMinRange: false, out _, out _);
+    public bool CanPlanThrow(Vector3 target) => TryPlanThrow(target, allowBelowMinRange: false, extraMaxRange: 0f, out _, out _);
 
-    public bool CanPlanThrowWhileKiting(Vector3 target) => TryPlanThrow(target, allowBelowMinRange: true, out _, out _);
+    public bool CanPlanThrowWhileKiting(Vector3 target) => TryPlanThrow(target, allowBelowMinRange: true, extraMaxRange: 0f, out _, out _);
 
-    private bool TryPlanThrow(Vector3 target, bool allowBelowMinRange, out BaseGrеnadeObject prefab, out Vector3 velocity)
+    public bool CanPlanThrowCommitted(Vector3 target, bool allowBelowMinRange, float extraMaxRange) =>
+        TryPlanThrow(target, allowBelowMinRange, extraMaxRange, out _, out _);
+
+    private bool TryPlanThrow(
+        Vector3 target,
+        bool allowBelowMinRange,
+        float extraMaxRange,
+        out BaseGrеnadeObject prefab,
+        out Vector3 velocity)
     {
         prefab = _grenadePrefab;
         velocity = default;
-        bool inAllowedRange = allowBelowMinRange ? IsWithinMaxRange(target) : IsInRange(target);
+        float effectiveMax = _maxRange + Mathf.Max(0f, extraMaxRange);
+        float distSqr = (target - transform.position).sqrMagnitude;
+        bool inAllowedRange = allowBelowMinRange
+            ? distSqr <= effectiveMax * effectiveMax
+            : distSqr >= _minRange * _minRange && distSqr <= effectiveMax * effectiveMax;
         if (!HasGrenades || !inAllowedRange)
             return false;
 
@@ -133,13 +148,16 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
             flightTime, transform, isFlash, out velocity);
     }
 
-    public bool TryThrow(Vector3 target) => TryThrowInternal(target, allowBelowMinRange: false);
+    public bool TryThrow(Vector3 target) => TryThrowInternal(target, allowBelowMinRange: false, extraMaxRange: 0f);
 
-    public bool TryThrowWhileKiting(Vector3 target) => TryThrowInternal(target, allowBelowMinRange: true);
+    public bool TryThrowWhileKiting(Vector3 target) => TryThrowInternal(target, allowBelowMinRange: true, extraMaxRange: 0f);
 
-    private bool TryThrowInternal(Vector3 target, bool allowBelowMinRange)
+    public bool TryThrowCommitted(Vector3 target, bool allowBelowMinRange, float extraMaxRange = 4.5f) =>
+        TryThrowInternal(target, allowBelowMinRange, extraMaxRange);
+
+    private bool TryThrowInternal(Vector3 target, bool allowBelowMinRange, float extraMaxRange)
     {
-        if (!TryPlanThrow(target, allowBelowMinRange, out var prefab, out Vector3 velocity))
+        if (!TryPlanThrow(target, allowBelowMinRange, extraMaxRange, out var prefab, out Vector3 velocity))
             return false;
 
         Vector3 origin = _launchPoint.position;

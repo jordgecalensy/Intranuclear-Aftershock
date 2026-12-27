@@ -5,15 +5,19 @@ using UnityEngine.AI;
 public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareState, IEnemyLocomotionOverride
 {
     private enum Phase { Ready, Throwing, Reloading }
+    private enum MoveMode { Stationary, Backpedaling, Advancing }
 
     private const float AnimationTimeout = 7f;
     private const float AimRetryDelay = 0.25f;
-    private const float SightGraceDuration = 0.5f;
+    private const float SightGraceDuration = 0.65f;
+    private const float OuterLeaveHysteresis = 2.5f;
+    private const float CommittedThrowRangeGrace = 4.5f;
     private const float BackpedalReplanInterval = 0.3f;
+    private const float AdvanceReplanInterval = 0.25f;
     private const float BackpedalRetryDelay = 0.45f;
     private const float BackpedalMinDistanceGain = 0.6f;
     private const float BackpedalProgressTimeout = 0.85f;
-    private const float BackpedalStoppingDistance = 0.15f;
+    private const float KiteStoppingDistance = 0.15f;
 
     private readonly BorzoiGrenadeLauncher _launcher;
     private readonly VisualSensor _vision;
@@ -24,6 +28,7 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
     private readonly EnemyMemory _memory;
     private readonly bool _enableKiteRetreat;
     private readonly float _meleeRange;
+    private readonly float _advanceSpeed;
 
     private int _actionLayerIndex;
     private int _idleStateHash;
@@ -31,6 +36,7 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
     private int _reloadStateHash;
 
     private Phase _phase;
+    private MoveMode _moveMode;
     private float _nextThrowTime;
     private float _animationDeadline;
     private bool _released;
@@ -38,20 +44,21 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
 
     private bool _hasTargetPosition;
     private Vector3 _lastKnownTarget;
+    private Vector3 _committedThrowTarget;
+    private bool _hasCommittedThrowTarget;
     private float _sightDeadline;
 
-    private bool _isBackpedaling;
     private bool _backpedalBlocked;
-    private Vector3 _retreatDestination;
-    private Vector3 _backpedalPathTarget;
+    private Vector3 _moveDestination;
+    private Vector3 _movePathTarget;
     private Vector3 _progressPosition;
     private float _progressDeadline;
     private float _replanAt;
     private float _nextBackpedalAttempt;
     private float _previousStoppingDistance;
 
-    public bool SuppressStandardLocomotion => _isBackpedaling;
-    public bool IsRetreatingAnimation => _isBackpedaling;
+    public bool SuppressStandardLocomotion => _moveMode != MoveMode.Stationary;
+    public bool IsRetreatingAnimation => _moveMode == MoveMode.Backpedaling;
 
     public event System.Action GrenadeThrown;
 
@@ -64,7 +71,8 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
         NavMeshAgent agent = null,
         EnemyMemory memory = null,
         bool enableKiteRetreat = false,
-        float meleeRange = 1.8f)
+        float meleeRange = 1.8f,
+        float advanceSpeed = 0f)
     {
         _launcher = launcher;
         _vision = vision;
@@ -75,29 +83,54 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
         _memory = memory;
         _enableKiteRetreat = enableKiteRetreat && agent != null;
         _meleeRange = Mathf.Max(0f, meleeRange);
+        _advanceSpeed = advanceSpeed > 0.1f ? advanceSpeed : Mathf.Max(0.1f, launcher != null ? launcher.RetreatSpeed : 3.5f);
         ResolveAnimatorHashes();
     }
 
-    private float KiteMinEngageDistance => _meleeRange + 0.45f;
+    private float KiteMinEngageDistance => _meleeRange + 0.65f;
     private float MeleeExitDistance => _meleeRange + 0.35f;
+    private float LeaveMaxRange => _launcher.MaxRange + (_agent != null ? OuterLeaveHysteresis : 0f);
 
-    private float KiteStartDistance
+    private float BackpedalStartDistance
     {
         get
         {
             float span = Mathf.Max(0f, _launcher.MaxRange - _launcher.MinRange);
-            return Mathf.Max(KiteMinEngageDistance, _launcher.MinRange + span * 0.55f);
+            return Mathf.Max(KiteMinEngageDistance, _launcher.MinRange + span * 0.40f);
         }
     }
 
-    private float KiteStopDistance
+    private float BackpedalStopDistance
     {
         get
         {
             float span = Mathf.Max(0f, _launcher.MaxRange - _launcher.MinRange);
-            float desired = _launcher.MinRange + span * 0.75f;
-            float maxSafe = Mathf.Max(_launcher.MinRange, _launcher.MaxRange - 0.75f);
-            return Mathf.Max(KiteStartDistance, Mathf.Min(maxSafe, desired));
+            float start = BackpedalStartDistance;
+            float desired = _launcher.MinRange + span * 0.56f;
+            return Mathf.Max(start + 0.4f, desired);
+        }
+    }
+
+    private float AdvanceStartDistance
+    {
+        get
+        {
+            float span = Mathf.Max(0f, _launcher.MaxRange - _launcher.MinRange);
+            float backStop = BackpedalStopDistance;
+            float outer = _launcher.MaxRange - Mathf.Min(1.25f, span * 0.25f);
+            return Mathf.Max(backStop + 0.5f, outer);
+        }
+    }
+
+    private float AdvanceStopDistance
+    {
+        get
+        {
+            float span = Mathf.Max(0f, _launcher.MaxRange - _launcher.MinRange);
+            float backStop = BackpedalStopDistance;
+            float advStart = AdvanceStartDistance;
+            float desired = _launcher.MaxRange - Mathf.Min(2.0f, span * 0.40f);
+            return Mathf.Clamp(desired, backStop, Mathf.Max(backStop, advStart - 0.35f));
         }
     }
 
@@ -147,14 +180,15 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
         if (!hasTarget)
             return true;
 
-        if (!_launcher.IsWithinMaxRange(target))
+        // Outer hysteresis prevents Chase <-> Grenade twitching when the player hovers at MaxRange.
+        if (!_launcher.IsWithinMaxRange(target, _agent != null ? OuterLeaveHysteresis : 0f))
             return true;
 
-        if (_launcher.IsInRange(target))
+        float distance = HorizontalDistanceTo(target);
+        if (distance >= _launcher.MinRange)
             return false;
 
         // Target is closer than MinRange.
-        float distance = HorizontalDistanceTo(target);
         if (!_enableKiteRetreat || distance <= MeleeExitDistance)
             return true;
 
@@ -162,7 +196,7 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
         if (_launcher.CanPlanThrowWhileKiting(target))
             return false;
 
-        return _backpedalBlocked || !_isBackpedaling;
+        return _backpedalBlocked || _moveMode != MoveMode.Backpedaling;
     }
 
     public override void Enter()
@@ -170,12 +204,12 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
         base.Enter();
         ResolveAnimatorHashes();
         _phase = Phase.Ready;
-        _isBackpedaling = false;
+        _moveMode = MoveMode.Stationary;
         _backpedalBlocked = false;
         _hasTargetPosition = false;
+        _hasCommittedThrowTarget = false;
         _sightDeadline = Time.time + SightGraceDuration;
         _previousStoppingDistance = _movement.StoppingDistance;
-        _movement.Stop();
 
         _launcher.ReleaseRequested += Release;
         _launcher.ThrowFinished += CompleteThrow;
@@ -185,7 +219,13 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
         {
             RecordVisibleTarget(target);
             _movement.LookAt(target);
-            UpdateBackpedal(target, hasFreshSight: true);
+            UpdateKiteMovement(target, hasFreshSight: true);
+            if (_moveMode == MoveMode.Stationary)
+                _movement.Stop();
+        }
+        else
+        {
+            _movement.Stop();
         }
     }
 
@@ -194,7 +234,7 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
         if (_animationFailed || !_launcher.IsReady)
         {
             _phase = Phase.Ready;
-            StopBackpedaling();
+            StopMovement();
             return;
         }
 
@@ -206,11 +246,11 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
         if (hasTarget)
         {
             _movement.LookAt(target);
-            UpdateBackpedal(target, seesPlayer);
+            UpdateKiteMovement(target, seesPlayer);
         }
         else
         {
-            StopBackpedaling();
+            StopMovement();
         }
 
         if (_phase != Phase.Ready)
@@ -251,6 +291,8 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
 
             _phase = Phase.Throwing;
             _released = false;
+            _committedThrowTarget = target;
+            _hasCommittedThrowTarget = true;
             _animationDeadline = Time.time + AnimationTimeout;
             _enemyAnimator.StartAttacking();
             PlayUpperBodyState(_throwStateHash);
@@ -263,7 +305,8 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
         _launcher.ThrowFinished -= CompleteThrow;
         _launcher.ReloadFinished -= CompleteReload;
         _phase = Phase.Ready;
-        StopBackpedaling();
+        _hasCommittedThrowTarget = false;
+        StopMovement();
         _movement.StoppingDistance = _previousStoppingDistance;
 
         if (_animator != null && _animator.isActiveAndEnabled)
@@ -310,32 +353,34 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
     }
 
     private bool CanMoveAgent =>
-        _enableKiteRetreat &&
         _agent != null &&
         _agent.isActiveAndEnabled &&
         _agent.isOnNavMesh &&
         !_agent.isOnOffMeshLink &&
         !_movement.IsBusy;
 
-    private void UpdateBackpedal(Vector3 target, bool hasFreshSight)
+    private void UpdateKiteMovement(Vector3 target, bool hasFreshSight)
     {
         if (!CanMoveAgent)
         {
-            StopBackpedaling();
+            StopMovement();
             _backpedalBlocked = true;
             return;
         }
 
         float distance = HorizontalDistanceTo(target);
-        if (!hasFreshSight && !_isBackpedaling)
+        if (!hasFreshSight && _moveMode == MoveMode.Stationary)
             return;
 
-        if (_isBackpedaling)
+        // 1. Currently backpedaling (Band 1)
+        if (_moveMode == MoveMode.Backpedaling)
         {
-            if (distance >= KiteStopDistance)
+            if (!_enableKiteRetreat || distance >= BackpedalStopDistance)
             {
-                StopBackpedaling();
+                StopMovement();
                 _backpedalBlocked = false;
+                if (distance > AdvanceStartDistance)
+                    AssignAdvanceDestination(target);
                 return;
             }
 
@@ -350,19 +395,19 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
                 if (TryAssignBackpedalDestination(target))
                     return;
 
-                StopBackpedaling();
+                StopMovement();
                 _backpedalBlocked = true;
                 _nextBackpedalAttempt = Time.time + BackpedalRetryDelay;
                 return;
             }
 
             bool reachedWaypoint = _movement.IsPointReached(0.45f);
-            bool targetShifted = (target - _backpedalPathTarget).sqrMagnitude >= 1.5f * 1.5f;
+            bool targetShifted = (target - _movePathTarget).sqrMagnitude >= 1.5f * 1.5f;
             if (reachedWaypoint || (targetShifted && Time.time >= _replanAt))
             {
                 if (!TryAssignBackpedalDestination(target))
                 {
-                    StopBackpedaling();
+                    StopMovement();
                     _backpedalBlocked = true;
                     _nextBackpedalAttempt = Time.time + BackpedalRetryDelay;
                 }
@@ -371,7 +416,26 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
             return;
         }
 
-        if (distance < KiteStartDistance && Time.time >= _nextBackpedalAttempt)
+        // 2. Currently advancing forward while firing/reloading (Band 3 — prevents MaxRange edge twitching)
+        if (_moveMode == MoveMode.Advancing)
+        {
+            if (distance <= AdvanceStopDistance)
+            {
+                StopMovement();
+                if (_enableKiteRetreat && distance < BackpedalStartDistance && Time.time >= _nextBackpedalAttempt)
+                    TryAssignBackpedalDestination(target);
+                return;
+            }
+
+            bool reached = _movement.IsPointReached(0.6f);
+            bool targetShifted = (target - _movePathTarget).sqrMagnitude >= 1.0f * 1.0f;
+            if (reached || (targetShifted && Time.time >= _replanAt))
+                AssignAdvanceDestination(target);
+            return;
+        }
+
+        // 3. Currently stationary (Band 2 sweet spot) — enter Band 1 or Band 3 if player crosses hysteresis edge
+        if (_enableKiteRetreat && distance < BackpedalStartDistance && Time.time >= _nextBackpedalAttempt)
         {
             if (TryAssignBackpedalDestination(target))
             {
@@ -383,6 +447,10 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
                 _nextBackpedalAttempt = Time.time + BackpedalRetryDelay;
             }
         }
+        else if (distance > AdvanceStartDistance && distance <= LeaveMaxRange)
+        {
+            AssignAdvanceDestination(target);
+        }
     }
 
     private bool TryAssignBackpedalDestination(Vector3 target)
@@ -390,31 +458,42 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
         if (!BorzoiBackpedalNavigator.TryFindDestination(
                 _agent,
                 target,
-                KiteStopDistance,
+                BackpedalStopDistance,
                 BackpedalMinDistanceGain,
                 out Vector3 destination))
         {
             return false;
         }
 
-        _isBackpedaling = true;
+        _moveMode = MoveMode.Backpedaling;
         _backpedalBlocked = false;
-        _retreatDestination = destination;
-        _backpedalPathTarget = target;
+        _moveDestination = destination;
+        _movePathTarget = target;
         _replanAt = Time.time + BackpedalReplanInterval;
         _progressPosition = _agent.transform.position;
         _progressDeadline = Time.time + BackpedalProgressTimeout;
-        _movement.StoppingDistance = BackpedalStoppingDistance;
-        _movement.MoveTo(_retreatDestination, _launcher.RetreatSpeed);
+        _movement.StoppingDistance = KiteStoppingDistance;
+        _movement.MoveTo(_moveDestination, _launcher.RetreatSpeed);
         return true;
     }
 
-    private void StopBackpedaling()
+    private void AssignAdvanceDestination(Vector3 target)
     {
-        if (!_isBackpedaling)
+        _moveMode = MoveMode.Advancing;
+        _backpedalBlocked = false;
+        _moveDestination = target;
+        _movePathTarget = target;
+        _replanAt = Time.time + AdvanceReplanInterval;
+        _movement.StoppingDistance = KiteStoppingDistance;
+        _movement.MoveTo(_moveDestination, _advanceSpeed);
+    }
+
+    private void StopMovement()
+    {
+        if (_moveMode == MoveMode.Stationary)
             return;
 
-        _isBackpedaling = false;
+        _moveMode = MoveMode.Stationary;
         _movement.Stop();
     }
 
@@ -467,14 +546,15 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
             return;
 
         _released = true;
-        bool hasTarget = TryGetTrackedTarget(out Vector3 target);
         bool thrown = false;
-        if (hasTarget)
-        {
-            thrown = _enableKiteRetreat
-                ? _launcher.TryThrowWhileKiting(target)
-                : _launcher.TryThrow(target);
-        }
+
+        // Allow extra outer grace for an already-committed throw so stepping across MaxRange
+        // during the ~0.4s windup never causes a dry-fire / aborted throw.
+        if (TryGetTrackedTarget(out Vector3 liveTarget))
+            thrown = _launcher.TryThrowCommitted(liveTarget, _enableKiteRetreat, CommittedThrowRangeGrace);
+
+        if (!thrown && _hasCommittedThrowTarget)
+            thrown = _launcher.TryThrowCommitted(_committedThrowTarget, _enableKiteRetreat, CommittedThrowRangeGrace);
 
         if (thrown)
             GrenadeThrown?.Invoke();
@@ -487,6 +567,7 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
             return;
 
         _phase = Phase.Ready;
+        _hasCommittedThrowTarget = false;
         if (_actionLayerIndex > 0)
             _enemyAnimator.StopAttacking();
 

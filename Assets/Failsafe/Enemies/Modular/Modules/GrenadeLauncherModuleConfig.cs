@@ -41,6 +41,7 @@ namespace Failsafe.Enemies.Modular
 
             VisualSensor vision = context.Owner.GetComponent<VisualSensor>();
             float meleeRange = context.Archetype.GetModule<MeleeAttackModuleConfig>()?.AttackRangeMin ?? 1.8f;
+            float advanceSpeed = context.Archetype.GetModule<ChaseModuleConfig>()?.ChaseSpeed ?? RetreatSpeed;
             var grenadeState = new BorzoiGrenadeAttackState(
                 launcher,
                 vision,
@@ -50,7 +51,8 @@ namespace Failsafe.Enemies.Modular
                 context.NavMeshAgent,
                 context.Memory,
                 EnableRetreat,
-                meleeRange);
+                meleeRange,
+                advanceSpeed);
 
             graph.RegisterState(grenadeState, markEngaged: true);
 
