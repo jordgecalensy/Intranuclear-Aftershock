@@ -1,4 +1,5 @@
 using System;
+using Failsafe.Enemies.Modular;
 using Failsafe.Scripts.Damage;
 using Failsafe.Scripts.EffectSystem;
 using UnityEngine;
@@ -16,19 +17,21 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
     [SerializeField] private ThrowGrenadeData _throwData;
     [SerializeField] private Transform _launchPoint;
     [SerializeField] private WeakPoint _beltWeakPoint;
-    [SerializeField, Min(1)] private int _grenadesPerBelt = 3;
-    [SerializeField, Min(0)] private int _flashGrenadesPerBelt = 1;
-    [SerializeField, Min(0f)] private float _minRange = 8f;
-    [SerializeField, Min(0f)] private float _maxRange = 13f;
-    [SerializeField, Min(0f)] private float _throwCooldown = 1.4f;
-    [SerializeField, Min(0.1f)] private float _flightTime = 0.85f;
-    [SerializeField, Min(0.1f)] private float _retreatSpeed = 3.5f;
-    [SerializeField] private EffectBundle _defensiveMeleeEffects;
-    [SerializeField, Min(1f)] private float _spentMeleeDamageMultiplier = 1.6f;
-    [SerializeField, Range(0.1f, 1f)] private float _spentMeleeCooldownMultiplier = 0.65f;
+    private int _grenadesPerBelt;
+    private int _flashGrenadesPerBelt;
+    private float _minRange;
+    private float _maxRange;
+    private float _throwCooldown;
+    private float _flightTime;
+    private float _retreatSpeed;
+    private EffectBundle _defensiveMeleeEffects;
+    private float _spentMeleeDamageMultiplier;
+    private float _spentMeleeCooldownMultiplier;
+    private int _spinAttackEveryNSwings = 3;
 
     private int _remainingGrenades;
     private bool _hasReloaded;
+    private int _depletedMeleeSwingCount;
     private Collider[] _ownerColliders;
     private IEffectApplicationService _effects;
 
@@ -38,12 +41,18 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
     public bool NeedsReload => _remainingGrenades == 0 && !_hasReloaded;
     public bool IsDepleted => _remainingGrenades == 0 && _hasReloaded;
     public bool HasGrenades => IsReady && _remainingGrenades > 0;
+    public float MinRange => _minRange;
+    public float MaxRange => _maxRange;
     public float PreferredRange => Mathf.Lerp(_minRange, _maxRange, 0.3f);
     public float RetreatSpeed => _retreatSpeed;
     public float ThrowCooldown => _throwCooldown;
     public EffectBundle DefensiveMeleeEffects => HasGrenades ? _defensiveMeleeEffects : null;
     public float MeleeDamageMultiplier => IsDepleted ? _spentMeleeDamageMultiplier : 1f;
     public float MeleeCooldownMultiplier => IsDepleted ? _spentMeleeCooldownMultiplier : 1f;
+    public bool ShouldUseSpinAttack =>
+        IsDepleted &&
+        _spinAttackEveryNSwings > 0 &&
+        ((_depletedMeleeSwingCount + 1) % _spinAttackEveryNSwings == 0);
 
     private int BeltSize => Mathf.Max(1, _grenadesPerBelt);
 
@@ -54,9 +63,47 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
     [Inject]
     public void Construct(IEffectApplicationService effects) => _effects = effects;
 
+    public void ApplyBalanceSettings(GrenadeLauncherModuleConfig settings)
+    {
+        _grenadesPerBelt = Mathf.Max(1, settings.GrenadesPerBelt);
+        _flashGrenadesPerBelt = Mathf.Max(0, settings.FlashGrenadesPerBelt);
+        _minRange = Mathf.Max(0f, settings.MinRange);
+        _maxRange = Mathf.Max(_minRange, settings.MaxRange);
+        _throwCooldown = Mathf.Max(0f, settings.ThrowCooldown);
+        _flightTime = Mathf.Max(0.1f, settings.FlightTime);
+        _retreatSpeed = Mathf.Max(0.1f, settings.RetreatSpeed);
+        _defensiveMeleeEffects = settings.DefensiveMeleeEffects;
+        _spentMeleeDamageMultiplier = Mathf.Max(1f, settings.SpentMeleeDamageMultiplier);
+        _spentMeleeCooldownMultiplier = Mathf.Clamp(settings.SpentMeleeCooldownMultiplier, 0.1f, 1f);
+        _spinAttackEveryNSwings = Mathf.Max(0, settings.SpinAttackEveryNSwings);
+        _remainingGrenades = BeltSize;
+        _hasReloaded = false;
+        _depletedMeleeSwingCount = 0;
+        SyncMeleeAnimatorVariant();
+    }
+
+    public void NotifyMeleeSwingCompleted()
+    {
+        if (!IsDepleted)
+        {
+            _depletedMeleeSwingCount = 0;
+            SyncMeleeAnimatorVariant();
+            return;
+        }
+
+        if (_spinAttackEveryNSwings > 0)
+            _depletedMeleeSwingCount = (_depletedMeleeSwingCount + 1) % _spinAttackEveryNSwings;
+        SyncMeleeAnimatorVariant();
+    }
+
+    private void SyncMeleeAnimatorVariant()
+    {
+        if (_animator != null && _animator.isActiveAndEnabled && _animator.runtimeAnimatorController != null)
+            _animator.SetBool(GrenadesSpent, ShouldUseSpinAttack);
+    }
+
     private void Awake()
     {
-        _remainingGrenades = BeltSize;
         _ownerColliders = GetComponentsInChildren<Collider>();
         if (_beltWeakPoint != null)
             _beltWeakPoint.ThresholdReached += DetonateBelt;
@@ -66,8 +113,7 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
 
     private void OnEnable()
     {
-        if (_animator != null)
-            _animator.SetBool(GrenadesSpent, IsDepleted);
+        SyncMeleeAnimatorVariant();
     }
 
     private void OnDestroy()
@@ -84,19 +130,37 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
     public bool IsTooClose(Vector3 target) =>
         (target - transform.position).sqrMagnitude < _minRange * _minRange;
 
+    public bool IsWithinMaxRange(Vector3 target, float extraMaxRange = 0f)
+    {
+        float effectiveMax = _maxRange + Mathf.Max(0f, extraMaxRange);
+        return (target - transform.position).sqrMagnitude <= effectiveMax * effectiveMax;
+    }
+
     public bool IsInRange(Vector3 target)
     {
         float distanceSquared = (target - transform.position).sqrMagnitude;
         return distanceSquared >= _minRange * _minRange && distanceSquared <= _maxRange * _maxRange;
     }
 
-    public bool CanPlanThrow(Vector3 target) => TryPlanThrow(target, out _, out _);
+    public bool CanPlanThrow(Vector3 target) => TryPlanThrow(target, allowBelowMinRange: false, extraMaxRange: 0f, out _, out _);
 
-    private bool TryPlanThrow(Vector3 target, out BaseGrеnadeObject prefab, out Vector3 velocity)
+    public bool CanPlanThrowWhileKiting(Vector3 target) => TryPlanThrow(target, allowBelowMinRange: true, extraMaxRange: 0f, out _, out _);
+
+    private bool TryPlanThrow(
+        Vector3 target,
+        bool allowBelowMinRange,
+        float extraMaxRange,
+        out BaseGrеnadeObject prefab,
+        out Vector3 velocity)
     {
         prefab = _grenadePrefab;
         velocity = default;
-        if (!HasGrenades || !IsInRange(target))
+        float effectiveMax = _maxRange + Mathf.Max(0f, extraMaxRange);
+        float distSqr = (target - transform.position).sqrMagnitude;
+        bool inAllowedRange = allowBelowMinRange
+            ? distSqr <= effectiveMax * effectiveMax
+            : distSqr >= _minRange * _minRange && distSqr <= effectiveMax * effectiveMax;
+        if (!HasGrenades || !inAllowedRange)
             return false;
 
         int flashCount = Mathf.Clamp(_flashGrenadesPerBelt, 0, BeltSize - 1);
@@ -109,9 +173,9 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
             flightTime, transform, isFlash, out velocity);
     }
 
-    public bool TryThrow(Vector3 target)
+    public bool TryThrowCommitted(Vector3 target, bool allowBelowMinRange, float extraMaxRange)
     {
-        if (!TryPlanThrow(target, out var prefab, out Vector3 velocity))
+        if (!TryPlanThrow(target, allowBelowMinRange, extraMaxRange, out var prefab, out Vector3 velocity))
             return false;
 
         Vector3 origin = _launchPoint.position;
@@ -130,7 +194,10 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
 
         _remainingGrenades--;
         if (IsDepleted)
-            _animator.SetBool(GrenadesSpent, true);
+        {
+            _depletedMeleeSwingCount = 0;
+            SyncMeleeAnimatorVariant();
+        }
         return true;
     }
 

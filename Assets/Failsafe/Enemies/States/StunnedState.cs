@@ -9,6 +9,8 @@ public class StunnedState : BehaviorForcedState
     private EnemyAnimator _enemyAnimator;
     private Transform _transform;
 
+    public override int Priority => 40;
+    public override void RefreshDuration(float? duration) => ExtendUntil(_stunProgress, duration);
     public event System.Action Completed;
 
     public StunnedState(EnemyAnimator enemyAnimator, EnemyMovement movement, Transform transform)
@@ -36,6 +38,7 @@ public class StunnedState : BehaviorForcedState
     public override void Exit()
     {
         _enemyAnimator.IsInStun(false);
+        Completed = null; // Interrupted weak-point stuns must not affect a later stun.
         if (!_impactDirection.Equals(Vector3.zero))
         {
             // Разворачиваем к источнику удара

@@ -12,7 +12,7 @@ namespace Failsafe.Enemies
 {
     public class EnemyLifetimeScope : LifetimeScope
     {
-        private Enemy_ScriptableObject _enemyParameters;
+        private IEnemyArchetypeMetadata _archetypeMetadata;
         private DamageableComponent _damageable;
 
         protected override void Configure(IContainerBuilder builder)
@@ -25,19 +25,25 @@ namespace Failsafe.Enemies
                 return;
             }
 
-            _enemyParameters = enemy.EnemyConfig;
+            _archetypeMetadata = enemy.ArchetypeMetadata;
             _damageable = GetComponent<DamageableComponent>();
+
+            if (_archetypeMetadata == null)
+            {
+                Debug.LogError("[EnemyLifetimeScope] Конфиг врага не найден.", this);
+                return;
+            }
 
             if (_damageable == null)
                 Debug.LogError("[EnemyLifetimeScope] DamageableComponent не найден.", this);
 
             builder.RegisterComponent(_damageable);
-            builder.RegisterInstance(_enemyParameters);
+            builder.RegisterInstance(_archetypeMetadata);
 
             builder.Register<IHealth, PlayerHealth>(Lifetime.Singleton)
                 .AsSelf()
                 .WithParameter(
-                    new ModifiableField<float>(_enemyParameters.enemyHealth));
+                    new ModifiableField<float>(_archetypeMetadata.MaxHealth));
 
             builder.Register<FlatDamageProvider>(Lifetime.Scoped)
                 .WithParameter(gameObject)

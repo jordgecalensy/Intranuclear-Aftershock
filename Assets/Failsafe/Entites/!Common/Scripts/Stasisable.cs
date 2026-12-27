@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Failsafe.PlayerMovements;
 using Failsafe.Scripts.EffectSystem;
+using Failsafe.Scripts.EffectSystem.Targets;
 using FMODUnity;
 using UnityEngine;
 using UnityEngine.Serialization;
@@ -43,7 +44,8 @@ public class Stasisable : MonoBehaviour
 
     private Rigidbody _rb;
     private Renderer[] _renderers;
-    private Enemy _enemy;
+    private IDisableableAgent _disableableAgent;
+    private IStasisResponder[] _stasisResponders;
     private Obstacle _obstacle;
     private PlayerControlBlocker _playerControlBlocker;
 
@@ -78,8 +80,13 @@ public class Stasisable : MonoBehaviour
 
         _restoreVelocityOnExit = _restoreVelocityOnExit || restoreVelocityOnExit;
 
-        if (_disableEnemyState && _enemy != null)
-            _enemy.DisableState(duration);
+        if (_disableEnemyState && _disableableAgent != null)
+        {
+            if (_disableableAgent is IStasisLock agent)
+                agent.SetStasisLock(true);
+            else
+                _disableableAgent.DisableAgent(duration);
+        }
 
         if (_isInStasis)
             return;
@@ -90,6 +97,7 @@ public class Stasisable : MonoBehaviour
         ApplyRigidbodyStasis();
         ApplyObstacleStasis();
         ApplyPlayerControlBlocks();
+        NotifyStasisRespondersStart();
     }
 
     public void ClearStasis(bool restoreVelocityOnExit, GameObject source)
@@ -105,6 +113,7 @@ public class Stasisable : MonoBehaviour
 
         PlayStasisEndSound();
 
+        NotifyStasisRespondersEnd();
         ClearPlayerControlBlocks();
         ClearObstacleStasis();
         ClearRigidbodyStasis(shouldRestoreVelocity);
@@ -146,11 +155,22 @@ public class Stasisable : MonoBehaviour
         if (_renderers == null || _renderers.Length == 0)
             _renderers = GetComponentsInChildren<Renderer>(true);
 
-        if (_enemy == null)
+        if (_disableableAgent == null)
         {
-            _enemy = GetComponent<Enemy>() ??
-                     GetComponentInParent<Enemy>() ??
-                     GetComponentInChildren<Enemy>(true);
+            _disableableAgent = GetComponent<IDisableableAgent>() ??
+                                GetComponentInParent<IDisableableAgent>() ??
+                                GetComponentInChildren<IDisableableAgent>(true);
+        }
+
+        if (_stasisResponders == null || _stasisResponders.Length == 0)
+        {
+            _stasisResponders = GetComponentsInChildren<IStasisResponder>(true);
+            if (_stasisResponders.Length == 0)
+            {
+                IStasisResponder parentResponder = GetComponentInParent<IStasisResponder>();
+                if (parentResponder != null)
+                    _stasisResponders = new[] { parentResponder };
+            }
         }
 
         if (_obstacle == null)
@@ -344,8 +364,30 @@ public class Stasisable : MonoBehaviour
         _isInStasis = false;
 
         ClearPlayerControlBlocks();
+        NotifyStasisRespondersEnd();
         ClearObstacleStasis();
         ClearRigidbodyStasis(false);
         RemoveStasisMaterial();
+    }
+
+    private void NotifyStasisRespondersStart()
+    {
+        if (_stasisResponders == null)
+            return;
+
+        for (int i = 0; i < _stasisResponders.Length; i++)
+            _stasisResponders[i]?.OnStasisStart();
+    }
+
+    private void NotifyStasisRespondersEnd()
+    {
+        if (_disableEnemyState && _disableableAgent is IStasisLock agent)
+            agent.SetStasisLock(false);
+
+        if (_stasisResponders == null)
+            return;
+
+        for (int i = 0; i < _stasisResponders.Length; i++)
+            _stasisResponders[i]?.OnStasisEnd();
     }
 }

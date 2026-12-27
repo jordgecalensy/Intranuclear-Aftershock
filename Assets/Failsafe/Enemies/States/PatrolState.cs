@@ -5,13 +5,13 @@ using Failsafe.Enemies.Sensors;
 
 public class PatrolState : BehaviorState
 {
-    private Sensor[] _sensors;
     private Transform _enemyTransform;
     private EnemyMovePatterns _movePatterns;
     private EnemyMovement _movement;
     private EnemyGetData _getData;
     private NavMeshAgent _agent;
-    private Enemy_ScriptableObject _config;
+    private readonly float _patrolSpeed;
+    private readonly float _patrolWaitTime;
 
     private Transform[] _manualPatrolPoints;
     private EnemyLinkTraverser _linkTraverser;
@@ -30,18 +30,18 @@ public class PatrolState : BehaviorState
     private const int MaximumRecoveryAttempts = 2;
 
     public PatrolState(
-        Sensor[] sensors, Transform transform, EnemyMovePatterns movePatterns, 
-        EnemyMovement movement, EnemyGetData getData, NavMeshAgent agent, 
-        Enemy_ScriptableObject config,
+        Transform transform, EnemyMovePatterns movePatterns,
+        EnemyMovement movement, EnemyGetData getData, NavMeshAgent agent,
+        float patrolSpeed, float patrolWaitTime,
         Transform[] manualPatrolPoints = null, EnemyLinkTraverser linkTraverser = null)
     {
-        _sensors = sensors;
         _enemyTransform = transform;
         _movePatterns = movePatterns;
         _movement = movement;
         _getData = getData;
         _agent = agent;
-        _config = config;
+        _patrolSpeed = patrolSpeed;
+        _patrolWaitTime = patrolWaitTime;
         
         _manualPatrolPoints = manualPatrolPoints;
         _linkTraverser = linkTraverser;
@@ -128,7 +128,8 @@ public class PatrolState : BehaviorState
     private void MoveToCurrentPoint()
     {
         ResetProgress();
-        _movement.MoveTo(_currentTargetPosition, _config.PatrolingSpeed);
+        float speed = _patrolSpeed;
+        _movement.MoveTo(_currentTargetPosition, speed);
     }
 
     private void ResetProgress()
@@ -142,7 +143,8 @@ public class PatrolState : BehaviorState
         if (_movement.IsPointReached(_agent.stoppingDistance + 0.1f))
         {
             _isWaiting = true;
-            _waitTimer = Mathf.Max(0f, _config.PatrollingWaitTime);
+            float waitTime = _patrolWaitTime;
+            _waitTimer = Mathf.Max(0f, waitTime);
             ResetProgress();
             _movement.Stop();
         }

@@ -35,6 +35,8 @@ namespace Failsafe.PlayerMovements
         public const int Stun = 1008;
         public const int Implantation = 1009;
         public const int TrainRide = 1010;
+        public const int DebugMenu = 1011;
+        public const int FreeCamera = 1012;
     }
 
     public class PlayerControlBlocker : MonoBehaviour

@@ -17,21 +17,33 @@ public class CheckState : BehaviorState
     // ЗАМЕНА: Новый класс Motor
     private EnemyMovement _movement; 
     
-    private Enemy_ScriptableObject _config;
+    private readonly float _patrolSpeed;
+    private readonly float _checkRadius;
+    private readonly float _checkDuration;
+    private readonly float _checkInterval;
     private Transform _transform;
     private EnemyAudioManagerBase _audio;
+
+    private float PatrolSpeed => _patrolSpeed;
+    private float CheckRadius => _checkRadius;
+    private float CheckDuration => _checkDuration;
+    private float CheckInterval => _checkInterval;
     
-    public bool CheckEnd() => _checkTimer >= _config.CheckDuration;
+    public bool CheckEnd() => _checkTimer >= CheckDuration;
 
     // Конструктор обновлен
-    public CheckState(Sensor[] sensors, Transform transform, EnemyMovePatterns enemyMovePatterns, 
-                      EnemyMovement movement, Enemy_ScriptableObject config, EnemyAudioManagerBase audio)
+    public CheckState(Sensor[] sensors, Transform transform, EnemyMovePatterns enemyMovePatterns,
+                      EnemyMovement movement, float patrolSpeed, float checkRadius, float checkDuration, float checkInterval,
+                      EnemyAudioManagerBase audio)
     {
         _sensors = sensors;
         _transform = transform;
         _enemyMovePatterns = enemyMovePatterns;
         _movement = movement;
-        _config = config;
+        _patrolSpeed = patrolSpeed;
+        _checkRadius = checkRadius;
+        _checkDuration = checkDuration;
+        _checkInterval = checkInterval;
         _audio = audio;
     }
 
@@ -52,7 +64,7 @@ public class CheckState : BehaviorState
                 _searchDirection = (sensor.SignalSourcePosition.Value - _transform.position).normalized;
                 
                 // Команда Мотору: Иди проверять шум
-                _movement.MoveTo(_originPoint, _config.PatrolingSpeed);
+                _movement.MoveTo(_originPoint, PatrolSpeed);
                 break;
             }
         }
@@ -70,7 +82,7 @@ public class CheckState : BehaviorState
                 _movement.Stop();
                 _hasReachedOrigin = true;
                 _isWaiting = true;
-                _waitTimer = _config.CheckInterval;
+                _waitTimer = CheckInterval;
             }
             return;
         }
@@ -94,15 +106,15 @@ public class CheckState : BehaviorState
         {
             _movement.Stop();
             _isWaiting = true;
-            _waitTimer = _config.CheckInterval;
+            _waitTimer = CheckInterval;
         }
     }
 
     private void PickPoint(Vector3 center)
     {
         // Ваша логика случайной точки вокруг
-        _targetPoint = _enemyMovePatterns.RandomPointAround(_originPoint, _config.CheckRadius);
-        _movement.MoveTo(_targetPoint, _config.PatrolingSpeed);
+        _targetPoint = _enemyMovePatterns.RandomPointAround(_originPoint, CheckRadius);
+        _movement.MoveTo(_targetPoint, PatrolSpeed);
     }
 
     public override void Exit()

@@ -1,8 +1,72 @@
 using System.Collections.Generic;
+using Failsafe.Enemies.Modular;
+using Failsafe.Enemies.Sensors;
 using Failsafe.Scripts.EffectSystem;
 using UnityEngine;
 
-public class MeleeChargeState : BehaviorState
+public readonly struct ChargeSettings
+{
+    public readonly bool Enabled;
+    public readonly float MinRange;
+    public readonly float MaxRange;
+    public readonly float PrepareDuration;
+    public readonly float Speed;
+    public readonly float TurnSpeed;
+    public readonly float Distance;
+    public readonly float RecoveryDuration;
+    public readonly float Cooldown;
+    public readonly float WallStunDuration;
+    public readonly EffectBundle HitEffects;
+    public readonly LayerMask ObstacleLayers;
+    public readonly LayerMask TargetLayers;
+    public readonly LayerMask PushableLayers;
+    public readonly float PushMaxMass;
+    public readonly float PushMaxSize;
+    public readonly float PushSpeed;
+    public readonly bool RequireVision;
+
+    public ChargeSettings(
+        bool enabled,
+        float minRange,
+        float maxRange,
+        float prepareDuration,
+        float speed,
+        float turnSpeed,
+        float distance,
+        float recoveryDuration,
+        float cooldown,
+        float wallStunDuration,
+        EffectBundle hitEffects,
+        LayerMask obstacleLayers,
+        LayerMask targetLayers,
+        LayerMask pushableLayers,
+        float pushMaxMass,
+        float pushMaxSize,
+        float pushSpeed,
+        bool requireVision = true)
+    {
+        Enabled = enabled;
+        MinRange = minRange;
+        MaxRange = maxRange;
+        PrepareDuration = prepareDuration;
+        Speed = speed;
+        TurnSpeed = turnSpeed;
+        Distance = distance;
+        RecoveryDuration = recoveryDuration;
+        Cooldown = cooldown;
+        WallStunDuration = wallStunDuration;
+        HitEffects = hitEffects;
+        ObstacleLayers = obstacleLayers;
+        TargetLayers = targetLayers;
+        PushableLayers = pushableLayers;
+        PushMaxMass = pushMaxMass;
+        PushMaxSize = pushMaxSize;
+        PushSpeed = pushSpeed;
+        RequireVision = requireVision;
+    }
+}
+
+public class MeleeChargeState : BehaviorState, IEnemyPauseAwareState
 {
     private enum Phase { Prepare, Dash, Brake, WallStun }
 
@@ -21,10 +85,10 @@ public class MeleeChargeState : BehaviorState
     private const float ContactTolerance = 0.05f;
     private const float BlockedMovementGrace = 0.15f;
     private readonly Enemy _owner;
-    private readonly Sensor[] _sensors;
+    private readonly TargetTracker _targetTracker;
     private readonly EnemyMovement _movement;
     private readonly EnemyAnimator _animator;
-    private readonly Enemy_ScriptableObject _config;
+    private readonly ChargeSettings _settings;
     private readonly CapsuleCollider _bodyCollider;
     private readonly EnemyMemory _memory;
     private readonly EffectApplicationServiceResolver _effectResolver;
@@ -47,17 +111,36 @@ public class MeleeChargeState : BehaviorState
     private bool _startRequested;
     private bool _hasStartedCharge;
 
+    private bool ChargeEnabled => _settings.Enabled;
+    private float ChargeMinRange => _settings.MinRange;
+    private float ChargeMaxRange => _settings.MaxRange;
+    private float ChargePrepareDuration => _settings.PrepareDuration;
+    private float ChargeSpeed => _settings.Speed;
+    private float ChargeTurnSpeed => _settings.TurnSpeed;
+    private float ChargeDistance => _settings.Distance;
+    private float ChargeRecoveryDuration => _settings.RecoveryDuration;
+    private float ChargeCooldown => _settings.Cooldown;
+    private float ChargeWallStunDuration => _settings.WallStunDuration;
+    private EffectBundle ChargeHitEffects => _settings.HitEffects;
+    private LayerMask ChargeObstacleLayers => _settings.ObstacleLayers;
+    private LayerMask ChargeTargetLayers => _settings.TargetLayers;
+    private LayerMask ChargePushableLayers => _settings.PushableLayers;
+    private float ChargePushMaxMass => _settings.PushMaxMass;
+    private float ChargePushMaxSize => _settings.PushMaxSize;
+    private float ChargePushSpeed => _settings.PushSpeed;
+    private bool RequireVision => _settings.RequireVision;
+
     public bool IsFinished { get; private set; }
 
-    public MeleeChargeState(Enemy owner, Sensor[] sensors, EnemyMovement movement,
-        EnemyAnimator animator, Enemy_ScriptableObject config, CapsuleCollider bodyCollider,
-        EnemyMemory memory = null)
+    public MeleeChargeState(Enemy owner, TargetTracker targetTracker,
+        EnemyMovement movement, EnemyAnimator animator, ChargeSettings settings,
+        CapsuleCollider bodyCollider, EnemyMemory memory = null)
     {
         _owner = owner;
-        _sensors = sensors;
+        _targetTracker = targetTracker;
         _movement = movement;
         _animator = animator;
-        _config = config;
+        _settings = settings;
         _bodyCollider = bodyCollider;
         _memory = memory;
         _effectResolver = new EffectApplicationServiceResolver(owner.gameObject);
@@ -74,17 +157,16 @@ public class MeleeChargeState : BehaviorState
     private bool RequestStart(bool ignoreRange)
     {
         _startRequested = false;
-        if (!_config.EnableCharge || Time.time < _nextChargeTime ||
+        if (!ChargeEnabled || Time.time < _nextChargeTime ||
             !_owner.isActiveAndEnabled || _owner.Health == null || _owner.Health.IsDead ||
             _bodyCollider == null || !_bodyCollider.enabled || _movement.IsBusy)
             return false;
 
-        Transform target = FindVisibleTarget();
-        if (target == null) return false;
+        if (!TryFindTargetPosition(out Vector3 targetPosition)) return false;
 
-        float distance = Vector3.Distance(_owner.transform.position, target.position);
+        float distance = Vector3.Distance(_owner.transform.position, targetPosition);
         _startRequested = ignoreRange ||
-            (distance >= _config.ChargeMinRange && distance <= _config.ChargeMaxRange);
+            (distance >= ChargeMinRange && distance <= ChargeMaxRange);
         return _startRequested;
     }
 
@@ -97,9 +179,8 @@ public class MeleeChargeState : BehaviorState
         if (IsFinished) return;
 
         _hasStartedCharge = true;
-        Transform target = FindVisibleTarget();
-        if (target != null)
-            _memory?.SetLastKnownPlayerPosition(target.position, target.position - _owner.transform.position);
+        if (TryFindTargetPosition(out Vector3 targetPosition))
+            _memory?.SetLastKnownPlayerPosition(targetPosition, targetPosition - _owner.transform.position);
 
         _movement.Stop();
         _phase = Phase.Prepare;
@@ -108,7 +189,7 @@ public class MeleeChargeState : BehaviorState
         _blockedTime = 0f;
         _hasHitPlayer = false;
         _pushedBodies.Clear();
-        _nextChargeTime = Time.time + Mathf.Max(0f, _config.ChargeCooldown);
+        _nextChargeTime = Time.time + Mathf.Max(0f, ChargeCooldown);
         _animator.BeginChargePreparation();
     }
 
@@ -129,7 +210,7 @@ public class MeleeChargeState : BehaviorState
                 break;
             case Phase.WallStun:
                 _phaseTime += Time.deltaTime;
-                if (_phaseTime >= _config.ChargeWallStunDuration)
+                if (_phaseTime >= ChargeWallStunDuration)
                 {
                     _animator.IsInStun(false);
                     Finish();
@@ -148,35 +229,29 @@ public class MeleeChargeState : BehaviorState
         base.Exit();
     }
 
-    private Transform FindVisibleTarget()
+    private bool TryFindTargetPosition(out Vector3 targetPosition)
     {
-        foreach (Sensor sensor in _sensors)
-        {
-            if (sensor is VisualSensor visual && visual.IsActivated() &&
-                visual.Target != null && visual.SignalSourcePosition.HasValue)
-                return visual.Target;
-        }
-        return null;
+        _targetTracker.Refresh();
+        return _targetTracker.TryGetAttackTarget(RequireVision, out targetPosition, out _, out _);
     }
 
     private void UpdatePreparation()
     {
-        Transform target = FindVisibleTarget();
-        if (target == null)
+        if (!TryFindTargetPosition(out Vector3 targetPosition))
         {
             Finish();
             return;
         }
 
-        _memory?.SetLastKnownPlayerPosition(target.position, target.position - _owner.transform.position);
-        _movement.LookAt(target.position);
+        _memory?.SetLastKnownPlayerPosition(targetPosition, targetPosition - _owner.transform.position);
+        _movement.LookAt(targetPosition);
         _phaseTime += Time.deltaTime;
-        if (_phaseTime < _config.ChargePrepareDuration) return;
+        if (_phaseTime < ChargePrepareDuration) return;
 
-        _direction = target.position - _owner.transform.position;
+        _direction = targetPosition - _owner.transform.position;
         _direction.y = 0f;
-        _dashDistance = Mathf.Min(Mathf.Max(0f, _config.ChargeDistance), _direction.magnitude + 1.5f);
-        _dashSpeed = Mathf.Max(0f, _config.ChargeSpeed * _movement.SpeedMultiplier);
+        _dashDistance = Mathf.Min(Mathf.Max(0f, ChargeDistance), _direction.magnitude + 1.5f);
+        _dashSpeed = Mathf.Max(0f, ChargeSpeed * _movement.SpeedMultiplier);
         if (_direction.sqrMagnitude < 0.001f || _dashDistance <= 0f ||
             _dashSpeed <= 0f || !_movement.BeginDirectMovement())
         {
@@ -194,16 +269,15 @@ public class MeleeChargeState : BehaviorState
 
     private void UpdateDash()
     {
-        Transform target = FindVisibleTarget();
-        if (target != null)
+        if (TryFindTargetPosition(out Vector3 targetPosition))
         {
-            Vector3 targetDirection = target.position - _owner.transform.position;
+            Vector3 targetDirection = targetPosition - _owner.transform.position;
             targetDirection.y = 0f;
-            _memory?.SetLastKnownPlayerPosition(target.position, targetDirection);
+            _memory?.SetLastKnownPlayerPosition(targetPosition, targetDirection);
             if (targetDirection.sqrMagnitude > 0.001f && Vector3.Dot(_direction, targetDirection) > 0f)
             {
                 _direction = Vector3.RotateTowards(_direction, targetDirection.normalized,
-                    Mathf.Max(0f, _config.ChargeTurnSpeed) * Mathf.Deg2Rad * Time.deltaTime, 0f);
+                    Mathf.Max(0f, ChargeTurnSpeed) * Mathf.Deg2Rad * Time.deltaTime, 0f);
                 _owner.transform.rotation = Quaternion.LookRotation(_direction);
             }
         }
@@ -216,11 +290,11 @@ public class MeleeChargeState : BehaviorState
 
     private void UpdateBrake()
     {
-        float duration = Mathf.Max(0.001f, _config.ChargeRecoveryDuration);
+        float duration = Mathf.Max(0.001f, ChargeRecoveryDuration);
         float middleTime = _phaseTime + Time.deltaTime * 0.5f;
         _phaseTime += Time.deltaTime;
         float speed = _brakeSpeed * (1f - Mathf.Clamp01(middleTime / duration));
-        float remainingDistance = Mathf.Max(0f, _config.ChargeDistance - _distanceMoved);
+        float remainingDistance = Mathf.Max(0f, ChargeDistance - _distanceMoved);
         if (_directMovementActive)
             MoveDistance(Mathf.Min(speed * Time.deltaTime, remainingDistance));
 
@@ -287,13 +361,13 @@ public class MeleeChargeState : BehaviorState
         _hasHitPlayer = true;
         BeginBrake(0f);
         _effectResolver.TryResolve(Time.unscaledTime, true);
-        if (_config.ChargeHitEffects == null || _effectResolver.Service == null)
+        if (ChargeHitEffects == null || _effectResolver.Service == null)
         {
             Debug.LogWarning("MeleeChargeState: charge hit effects or effect service are missing.", _owner);
             return;
         }
 
-        _effectResolver.Service.Apply(_config.ChargeHitEffects, new EffectContext(
+        _effectResolver.Service.Apply(ChargeHitEffects, new EffectContext(
             _owner.gameObject, contact.Collider, contact.Point, contact.Normal, _direction));
     }
 
@@ -327,8 +401,8 @@ public class MeleeChargeState : BehaviorState
     private bool FindContact(float distance, out Contact closest)
     {
         GetCapsule(out Vector3 pointA, out Vector3 pointB, out float radius);
-        int mask = _config.ChargeObstacleLayers.value | _config.ChargeTargetLayers.value |
-            _config.ChargePushableLayers.value;
+        int mask = ChargeObstacleLayers.value | ChargeTargetLayers.value |
+            ChargePushableLayers.value;
         closest = default;
         bool found = false;
         _pushContacts.Clear();
@@ -392,11 +466,11 @@ public class MeleeChargeState : BehaviorState
             return false;
 
         int layer = 1 << other.gameObject.layer;
-        bool obstacleLayer = (_config.ChargeObstacleLayers.value & layer) != 0;
-        bool pushableLayer = (_config.ChargePushableLayers.value & layer) != 0;
+        bool obstacleLayer = (ChargeObstacleLayers.value & layer) != 0;
+        bool pushableLayer = (ChargePushableLayers.value & layer) != 0;
         contact.Collider = other;
 
-        if (!obstacleLayer && (_config.ChargeTargetLayers.value & layer) != 0)
+        if (!obstacleLayer && (ChargeTargetLayers.value & layer) != 0)
             return !_hasHitPlayer;
 
         if (other.GetComponentInParent<Failsafe.Player.View.PlayerView>() != null ||
@@ -423,7 +497,7 @@ public class MeleeChargeState : BehaviorState
 
     private bool CanPush(Rigidbody body)
     {
-        if (_config.ChargePushSpeed <= 0f || body.mass > _config.ChargePushMaxMass) return false;
+        if (ChargePushSpeed <= 0f || body.mass > ChargePushMaxMass) return false;
         RigidbodyConstraints frozenHorizontal = RigidbodyConstraints.FreezePositionX |
             RigidbodyConstraints.FreezePositionZ;
         if ((body.constraints & frozenHorizontal) == frozenHorizontal) return false;
@@ -442,7 +516,7 @@ public class MeleeChargeState : BehaviorState
             }
         }
         return foundCollider && Mathf.Max(bounds.size.x, bounds.size.y, bounds.size.z) <=
-            _config.ChargePushMaxSize;
+            ChargePushMaxSize;
     }
 
     private bool IsMovingInto(Collider other, Vector3 bodyCenter)
@@ -478,7 +552,7 @@ public class MeleeChargeState : BehaviorState
             Vector3 outward = body.worldCenterOfMass - bodyCenter;
             outward.y = 0f;
             Vector3 pushDirection = (_direction + outward.normalized + Vector3.up * 0.2f).normalized;
-            body.AddForce(pushDirection * Mathf.Max(0f, _config.ChargePushSpeed), ForceMode.VelocityChange);
+            body.AddForce(pushDirection * Mathf.Max(0f, ChargePushSpeed), ForceMode.VelocityChange);
         }
     }
 
