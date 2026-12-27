@@ -18,10 +18,8 @@ public class BehaviorStateMachine
     /// <param name="forcedStates">Список принудительных состояний</param>
     public BehaviorStateMachine(BehaviorState initState, List<BehaviorForcedState> forcedStates = null)
     {
-        _currentState = initState;
         _forcedStates = forcedStates ?? new List<BehaviorForcedState>();
-        _currentState.Enter();
-        CacheAllStates();
+        SetInitState(initState);
     }
 
     /// <summary>
@@ -42,6 +40,8 @@ public class BehaviorStateMachine
     /// <param name="initState"></param>
     public void SetInitState(BehaviorState initState)
     {
+        if (initState == null) throw new System.ArgumentNullException(nameof(initState));
+        Reset();
         _currentState = initState;
         _currentState.Enter();
         CacheAllStates();
@@ -72,9 +72,12 @@ public class BehaviorStateMachine
     /// </summary>
     public void Update()
     {
-        _currentState.Update();
-        var transition = _currentState.DecideTransition();
-        if (transition == null) return;
+        var current = _currentState;
+        if (current == null) return;
+        current.Update();
+        if (current != _currentState) return;
+        var transition = current.DecideTransition();
+        if (transition == null || current != _currentState) return;
 
         var nextState = transition.Next;
         if (nextState != _currentState)
@@ -91,7 +94,7 @@ public class BehaviorStateMachine
     /// </summary>
     public void FixedUpdate()
     {
-        _currentState.FixedUpdate();
+        _currentState?.FixedUpdate();
     }
 
     /// <summary>
@@ -99,26 +102,21 @@ public class BehaviorStateMachine
     /// </summary>
     public void ForseChangeState<T>(float? duration = null) where T : BehaviorForcedState
     {
-        var nextState = _forcedStates.FirstOrDefault(x => x.GetType() == typeof(T));
-        if ((_currentState != null && _currentState.IsTerminal) || nextState == null)
+        var next = GetForcedState<T>();
+        if (next == null || _currentState == null || _currentState.IsTerminal) return;
+        if (next == _currentState)
         {
+            next.RefreshDuration(duration);
             return;
         }
-        else
-        {
-            ForseChangeState(nextState, duration);
-        }
-    }
 
-    private void ForseChangeState(BehaviorForcedState nextState, float? stateDuration)
-    {
-        if (nextState != _currentState)
-        {
-            var prevState = _currentState;
-            prevState.Exit();
-            _currentState = nextState;
-            nextState.Enter(prevState, stateDuration);
-        }
+        // Interruptions always resume ordinary behaviour. Never chain forced states to one another.
+        var active = _currentState as BehaviorForcedState;
+        if (active != null && !next.IsTerminal && active.Priority > next.Priority) return;
+        var resume = active == null ? _currentState : active.ResumeState;
+        _currentState.Exit();
+        _currentState = next;
+        next.Enter(resume, duration);
     }
 
     /// <summary>
@@ -136,11 +134,19 @@ public class BehaviorStateMachine
         prevState?.Exit();
         _currentState = targetState;
         if (targetState is BehaviorForcedState forced)
-            forced.Enter(prevState, forcedDuration);
+            forced.Enter(prevState is BehaviorForcedState interrupted ? interrupted.ResumeState : prevState, forcedDuration);
         else
             targetState.Enter();
 
         return true;
+    }
+
+    public void Reset()
+    {
+        var previous = _currentState;
+        _currentState = null;
+        _states.Clear();
+        previous?.Exit();
     }
 
     private void CacheAllStates()

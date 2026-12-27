@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Failsafe.Enemies.Sensors;
 using Failsafe.Scripts.Damage;
-using Failsafe.Scripts.Health;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -12,7 +11,7 @@ namespace Failsafe.Enemies.Modular
     /// Shared per-instance enemy component references and typed narrow runtime services.
     /// Created once per Enemy instance; holds no serialized config state.
     /// </summary>
-    public sealed class EnemyContext
+    public sealed class EnemyContext : IDisposable
     {
         private readonly Dictionary<Type, object> _services = new Dictionary<Type, object>();
         private readonly List<IEnemyTickable> _tickables = new List<IEnemyTickable>();
@@ -23,8 +22,6 @@ namespace Failsafe.Enemies.Modular
         public Animator Animator { get; }
         public EnemyAnimator EnemyAnimator { get; }
         public NavMeshAgent NavMeshAgent { get; }
-        public Rigidbody Rigidbody { get; }
-        public WeaponController WeaponController { get; }
         public EnemyMovement Movement { get; }
         public EnemyNavMeshActions NavMeshActions { get; }
         public EnemyMovePatterns MovePatterns { get; }
@@ -36,18 +33,33 @@ namespace Failsafe.Enemies.Modular
         public Sensor[] Sensors { get; }
         public Transform[] ManualPatrolPoints { get; }
         public WeakPoint StunWeakPoint { get; }
-        public IHealth Health { get; }
-        public IEnemyArchetypeMetadata ArchetypeMetadata { get; }
+        public EnemyArchetypeConfig Archetype { get; }
 
         public IReadOnlyList<IEnemyTickable> Tickables => _tickables;
+
+        public static Sensor[] GetConfiguredSensors(Enemy owner, EnemyArchetypeConfig archetype)
+        {
+            var sensors = owner.GetComponents<Sensor>();
+            bool vision = archetype.HasModule<VisionSensorModuleConfig>();
+            bool hearing = archetype.HasModule<HearingSensorModuleConfig>();
+            int count = 0;
+            foreach (var sensor in sensors)
+            {
+                if ((sensor is VisualSensor && !vision) || (sensor is NoiseSensor && !hearing))
+                    sensor.enabled = false;
+                else
+                    sensors[count++] = sensor;
+            }
+
+            Array.Resize(ref sensors, count);
+            return sensors;
+        }
 
         public EnemyContext(
             Enemy owner,
             Animator animator,
             EnemyAnimator enemyAnimator,
             NavMeshAgent navMeshAgent,
-            Rigidbody rigidbody,
-            WeaponController weaponController,
             EnemyMovement movement,
             EnemyNavMeshActions navMeshActions,
             EnemyMovePatterns movePatterns,
@@ -59,16 +71,13 @@ namespace Failsafe.Enemies.Modular
             Sensor[] sensors,
             Transform[] manualPatrolPoints,
             WeakPoint stunWeakPoint,
-            IHealth health,
-            IEnemyArchetypeMetadata archetypeMetadata)
+            EnemyArchetypeConfig archetype)
         {
             Owner = owner;
             Transform = owner != null ? owner.transform : null;
             Animator = animator;
             EnemyAnimator = enemyAnimator;
             NavMeshAgent = navMeshAgent;
-            Rigidbody = rigidbody;
-            WeaponController = weaponController;
             Movement = movement;
             NavMeshActions = navMeshActions;
             MovePatterns = movePatterns;
@@ -80,8 +89,7 @@ namespace Failsafe.Enemies.Modular
             Sensors = sensors ?? Array.Empty<Sensor>();
             ManualPatrolPoints = manualPatrolPoints;
             StunWeakPoint = stunWeakPoint;
-            Health = health;
-            ArchetypeMetadata = archetypeMetadata;
+            Archetype = archetype ?? throw new ArgumentNullException(nameof(archetype));
         }
 
         public void RegisterService<T>(T service) where T : class

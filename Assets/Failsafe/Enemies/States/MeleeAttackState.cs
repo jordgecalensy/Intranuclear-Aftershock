@@ -43,17 +43,13 @@ public class MeleeAttackState : BehaviorState, IEnemyPauseAwareState
     private enum Phase { Delay, Swing, Recoil, Cooldown }
     private const float CounterattackWindupSpeed = 2f;
 
-    private readonly Sensor[] _sensors;
     private readonly TargetTracker _targetTracker;
     private readonly Transform _transform;
     private readonly EnemyMovement _movement;
     private readonly EnemyAnimator _animator;
-    private readonly Enemy_ScriptableObject _config;
     private readonly MeleeAttackSettings _settings;
     private readonly MeleeHitbox _hitbox;
     private readonly MeleeCombatRuntime _combatRuntime;
-    private readonly BorzoiGrenadeLauncher _grenadeLauncher;
-    private readonly BorzoiRetreatState _retreatState;
     private Vector3? _targetPosition;
     private Phase _phase;
     private float _timer;
@@ -65,38 +61,7 @@ public class MeleeAttackState : BehaviorState, IEnemyPauseAwareState
     private float _previousStoppingDistance;
 
     // Легаси-конструктор (сохранён на время миграции)
-    public MeleeAttackState(Sensor[] sensors, Transform transform, EnemyMovement movement,
-        EnemyAnimator animator, Enemy_ScriptableObject config, MeleeHitbox hitbox,
-        BorzoiGrenadeLauncher grenadeLauncher = null, BorzoiRetreatState retreatState = null)
-        : this(
-            sensors,
-            null,
-            transform,
-            movement,
-            animator,
-            config != null
-                ? new MeleeAttackSettings(
-                    config.AttackRangeMin,
-                    config.AttackRangeMax,
-                    config.AttackDelay,
-                    config.AttackCooldown,
-                    config.MeleeRecoilDuration,
-                    config.MeleeStepDistance,
-                    config.MeleeStepSpeed,
-                    config.MeleeStepStoppingDistance,
-                    requireVision: true)
-                : new MeleeAttackSettings(1.5f, 1.9f, 0f, 1f, 0.15f, 0f, 1.6f, 1.05f, requireVision: true),
-            hitbox,
-            null)
-    {
-        _config = config;
-        _grenadeLauncher = grenadeLauncher;
-        _retreatState = retreatState;
-    }
-
-    // Чистый модульный конструктор — не знает о конкретных врагах (Borzoi и др.)
     public MeleeAttackState(
-        Sensor[] sensors,
         TargetTracker targetTracker,
         Transform transform,
         EnemyMovement movement,
@@ -105,7 +70,6 @@ public class MeleeAttackState : BehaviorState, IEnemyPauseAwareState
         MeleeHitbox hitbox,
         MeleeCombatRuntime combatRuntime)
     {
-        _sensors = sensors;
         _targetTracker = targetTracker;
         _transform = transform;
         _movement = movement;
@@ -115,21 +79,20 @@ public class MeleeAttackState : BehaviorState, IEnemyPauseAwareState
         _combatRuntime = combatRuntime;
     }
 
-    private float AttackRangeMin => _config != null ? _config.AttackRangeMin : _settings.AttackRangeMin;
-    private float AttackRangeMax => _config != null ? _config.AttackRangeMax : _settings.AttackRangeMax;
-    private float AttackDelay => _config != null ? _config.AttackDelay : _settings.AttackDelay;
-    private float AttackCooldown => _config != null ? _config.AttackCooldown : _settings.AttackCooldown;
-    private float MeleeRecoilDuration => _config != null ? _config.MeleeRecoilDuration : _settings.RecoilDuration;
-    private float MeleeStepDistance => _config != null ? _config.MeleeStepDistance : _settings.StepDistance;
-    private float MeleeStepSpeed => _config != null ? _config.MeleeStepSpeed : _settings.StepSpeed;
-    private float MeleeStepStoppingDistance => _config != null ? _config.MeleeStepStoppingDistance : _settings.StepStoppingDistance;
-    private bool RequireVision => _config != null || _settings.RequireVision;
+    private float AttackRangeMin => _settings.AttackRangeMin;
+    private float AttackRangeMax => _settings.AttackRangeMax;
+    private float AttackDelay => _settings.AttackDelay;
+    private float AttackCooldown => _settings.AttackCooldown;
+    private float MeleeRecoilDuration => _settings.RecoilDuration;
+    private float MeleeStepDistance => _settings.StepDistance;
+    private float MeleeStepSpeed => _settings.StepSpeed;
+    private float MeleeStepStoppingDistance => _settings.StepStoppingDistance;
+    private bool RequireVision => _settings.RequireVision;
 
     private float CombatRange => Mathf.Max(AttackRangeMin, AttackRangeMax);
 
     public bool CanRetreat => _phase == Phase.Cooldown;
 
-    public event System.Action SwingCompleted;
 
     public bool PlayerOutOfAttackRange() => _phase == Phase.Delay && !TargetInRange();
 
@@ -147,9 +110,7 @@ public class MeleeAttackState : BehaviorState, IEnemyPauseAwareState
         _animator.MeleeAttackFinished += FinishSwing;
         _hitbox.ObstacleHit += Recoil;
         _animator.StartAttacking();
-        bool counterattack = _combatRuntime != null
-            ? _combatRuntime.ShouldUseFastWindup()
-            : _retreatState?.HasRetreatedSinceLastAttack == true;
+        bool counterattack = _combatRuntime.ShouldUseFastWindup();
         if ((counterattack || AttackDelay <= 0f) && TargetInRange())
             StartSwing(counterattack);
         else
@@ -181,9 +142,7 @@ public class MeleeAttackState : BehaviorState, IEnemyPauseAwareState
 
         if (_phase == Phase.Cooldown)
         {
-            float cooldownMultiplier = _combatRuntime != null
-                ? _combatRuntime.GetEffectiveCooldownMultiplier()
-                : (_grenadeLauncher?.MeleeCooldownMultiplier ?? 1f);
+            float cooldownMultiplier = _combatRuntime.GetEffectiveCooldownMultiplier();
             if (_timer < AttackCooldown * cooldownMultiplier) return;
             _phase = Phase.Delay;
             _timer = 0f;
@@ -238,8 +197,7 @@ public class MeleeAttackState : BehaviorState, IEnemyPauseAwareState
         _hitbox.EndSwing();
         ResetWindupSpeed();
         EnterCooldown();
-        _combatRuntime?.NotifySwingCompleted();
-        SwingCompleted?.Invoke();
+        _combatRuntime.NotifySwingCompleted();
     }
 
     private void EnterCooldown()
@@ -260,18 +218,9 @@ public class MeleeAttackState : BehaviorState, IEnemyPauseAwareState
         if (_fastWindup)
             _animator.SetMeleeWindupSpeed(CounterattackWindupSpeed);
 
-        if (_combatRuntime != null)
-        {
-            _hitbox.BeginSwingWithDamage(
-                _combatRuntime.GetEffectiveDamage(),
-                _combatRuntime.GetExtraSwingEffects());
-        }
-        else
-        {
-            _hitbox.BeginSwing(
-                _grenadeLauncher?.MeleeDamageMultiplier ?? 1f,
-                _grenadeLauncher?.DefensiveMeleeEffects);
-        }
+        _hitbox.BeginSwingWithDamage(
+            _combatRuntime.GetEffectiveDamage(),
+            _combatRuntime.GetExtraSwingEffects());
 
         _animator.PlayAttackTrigger();
 
@@ -327,21 +276,8 @@ public class MeleeAttackState : BehaviorState, IEnemyPauseAwareState
     private void UpdateTarget()
     {
         _targetPosition = null;
-        if (_targetTracker != null)
-        {
-            _targetTracker.Refresh();
-            if (_targetTracker.TryGetAttackTarget(RequireVision, out Vector3 navPos, out _, out _))
-                _targetPosition = navPos;
-            return;
-        }
-
-        foreach (var sensor in _sensors)
-        {
-            if (sensor is VisualSensor visual && visual.IsActivated() && visual.Target != null)
-            {
-                _targetPosition = visual.Target.position;
-                break;
-            }
-        }
+        _targetTracker.Refresh();
+        if (_targetTracker.TryGetAttackTarget(RequireVision, out Vector3 navPos, out _, out _))
+            _targetPosition = navPos;
     }
 }

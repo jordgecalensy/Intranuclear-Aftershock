@@ -85,11 +85,9 @@ public class MeleeChargeState : BehaviorState, IEnemyPauseAwareState
     private const float ContactTolerance = 0.05f;
     private const float BlockedMovementGrace = 0.15f;
     private readonly Enemy _owner;
-    private readonly Sensor[] _sensors;
     private readonly TargetTracker _targetTracker;
     private readonly EnemyMovement _movement;
     private readonly EnemyAnimator _animator;
-    private readonly Enemy_ScriptableObject _config;
     private readonly ChargeSettings _settings;
     private readonly CapsuleCollider _bodyCollider;
     private readonly EnemyMemory _memory;
@@ -113,41 +111,32 @@ public class MeleeChargeState : BehaviorState, IEnemyPauseAwareState
     private bool _startRequested;
     private bool _hasStartedCharge;
 
-    private bool ChargeEnabled => _config != null ? _config.EnableCharge : _settings.Enabled;
-    private float ChargeMinRange => _config != null ? _config.ChargeMinRange : _settings.MinRange;
-    private float ChargeMaxRange => _config != null ? _config.ChargeMaxRange : _settings.MaxRange;
-    private float ChargePrepareDuration => _config != null ? _config.ChargePrepareDuration : _settings.PrepareDuration;
-    private float ChargeSpeed => _config != null ? _config.ChargeSpeed : _settings.Speed;
-    private float ChargeTurnSpeed => _config != null ? _config.ChargeTurnSpeed : _settings.TurnSpeed;
-    private float ChargeDistance => _config != null ? _config.ChargeDistance : _settings.Distance;
-    private float ChargeRecoveryDuration => _config != null ? _config.ChargeRecoveryDuration : _settings.RecoveryDuration;
-    private float ChargeCooldown => _config != null ? _config.ChargeCooldown : _settings.Cooldown;
-    private float ChargeWallStunDuration => _config != null ? _config.ChargeWallStunDuration : _settings.WallStunDuration;
-    private EffectBundle ChargeHitEffects => _config != null ? _config.ChargeHitEffects : _settings.HitEffects;
-    private LayerMask ChargeObstacleLayers => _config != null ? _config.ChargeObstacleLayers : _settings.ObstacleLayers;
-    private LayerMask ChargeTargetLayers => _config != null ? _config.ChargeTargetLayers : _settings.TargetLayers;
-    private LayerMask ChargePushableLayers => _config != null ? _config.ChargePushableLayers : _settings.PushableLayers;
-    private float ChargePushMaxMass => _config != null ? _config.ChargePushMaxMass : _settings.PushMaxMass;
-    private float ChargePushMaxSize => _config != null ? _config.ChargePushMaxSize : _settings.PushMaxSize;
-    private float ChargePushSpeed => _config != null ? _config.ChargePushSpeed : _settings.PushSpeed;
-    private bool RequireVision => _config != null || _settings.RequireVision;
+    private bool ChargeEnabled => _settings.Enabled;
+    private float ChargeMinRange => _settings.MinRange;
+    private float ChargeMaxRange => _settings.MaxRange;
+    private float ChargePrepareDuration => _settings.PrepareDuration;
+    private float ChargeSpeed => _settings.Speed;
+    private float ChargeTurnSpeed => _settings.TurnSpeed;
+    private float ChargeDistance => _settings.Distance;
+    private float ChargeRecoveryDuration => _settings.RecoveryDuration;
+    private float ChargeCooldown => _settings.Cooldown;
+    private float ChargeWallStunDuration => _settings.WallStunDuration;
+    private EffectBundle ChargeHitEffects => _settings.HitEffects;
+    private LayerMask ChargeObstacleLayers => _settings.ObstacleLayers;
+    private LayerMask ChargeTargetLayers => _settings.TargetLayers;
+    private LayerMask ChargePushableLayers => _settings.PushableLayers;
+    private float ChargePushMaxMass => _settings.PushMaxMass;
+    private float ChargePushMaxSize => _settings.PushMaxSize;
+    private float ChargePushSpeed => _settings.PushSpeed;
+    private bool RequireVision => _settings.RequireVision;
 
     public bool IsFinished { get; private set; }
 
-    public MeleeChargeState(Enemy owner, Sensor[] sensors, EnemyMovement movement,
-        EnemyAnimator animator, Enemy_ScriptableObject config, CapsuleCollider bodyCollider,
-        EnemyMemory memory = null)
-        : this(owner, sensors, null, movement, animator, default, bodyCollider, memory)
-    {
-        _config = config;
-    }
-
-    public MeleeChargeState(Enemy owner, Sensor[] sensors, TargetTracker targetTracker,
+    public MeleeChargeState(Enemy owner, TargetTracker targetTracker,
         EnemyMovement movement, EnemyAnimator animator, ChargeSettings settings,
         CapsuleCollider bodyCollider, EnemyMemory memory = null)
     {
         _owner = owner;
-        _sensors = sensors;
         _targetTracker = targetTracker;
         _movement = movement;
         _animator = animator;
@@ -242,31 +231,8 @@ public class MeleeChargeState : BehaviorState, IEnemyPauseAwareState
 
     private bool TryFindTargetPosition(out Vector3 targetPosition)
     {
-        if (_targetTracker != null)
-        {
-            _targetTracker.Refresh();
-            if (_targetTracker.TryGetAttackTarget(RequireVision, out Vector3 navPos, out _, out _))
-            {
-                targetPosition = navPos;
-                return true;
-            }
-
-            targetPosition = default;
-            return false;
-        }
-
-        foreach (Sensor sensor in _sensors)
-        {
-            if (sensor is VisualSensor visual && visual.IsActivated() &&
-                visual.Target != null && visual.SignalSourcePosition.HasValue)
-            {
-                targetPosition = visual.Target.position;
-                return true;
-            }
-        }
-
-        targetPosition = default;
-        return false;
+        _targetTracker.Refresh();
+        return _targetTracker.TryGetAttackTarget(RequireVision, out targetPosition, out _, out _);
     }
 
     private void UpdatePreparation()

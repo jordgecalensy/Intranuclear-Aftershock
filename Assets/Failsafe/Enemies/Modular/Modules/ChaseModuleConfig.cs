@@ -10,24 +10,17 @@ namespace Failsafe.Enemies.Modular
     {
         [Min(0f)] public float ChaseSpeed = 6f;
 
-        [Tooltip("Если выключено, враг может входить в радиус атаки по любому активному сенсору (например, слепой враг только по слуху).")]
-        public bool RequireVisionToAttack = true;
-
         public override int InstallOrder => 30;
         public override string DisplayName => "Chase";
 
         public override void Install(EnemyGraphBuilder graph, EnemyContext context)
         {
             var chasingState = new ChasingState(
-                context.Sensors,
                 context.Transform,
                 context.NavMeshActions,
                 context.Memory,
                 context.TargetTracker,
                 ChaseSpeed,
-                attackRangeMin: 1.5f,
-                useMeleeRange: false,
-                RequireVisionToAttack,
                 context.EnemyAnimator,
                 context.AudioManager,
                 context.LinkTraverser);
@@ -45,20 +38,11 @@ namespace Failsafe.Enemies.Modular
                 graph.AddTransition(defaultState, chasingState, directMeter.IsChasing, priority: 10);
             }
 
-            if (context.TryGetService(out AwarenessMeter meter) &&
-                graph.TryGetSlot(EnemyStateSlot.Search, out BehaviorState searchState))
+            if (context.TryGetService(out AwarenessMeter meter))
             {
-                graph.AddTransition(chasingState, searchState, meter.IsPlayerLost, priority: 20);
-            }
-        }
-
-        public override void Validate(EnemyArchetypeConfig archetype, GameObject prefabRoot, List<string> issues)
-        {
-            if (RequireVisionToAttack && !archetype.HasModule<VisionSensorModuleConfig>())
-            {
-                issues.Add(
-                    $"{DisplayName}: RequireVisionToAttack is enabled, but VisionSensorModuleConfig is missing. " +
-                    "Disable RequireVisionToAttack for hearing-only enemies.");
+                if (!graph.TryGetSlot(EnemyStateSlot.Search, out BehaviorState fallback))
+                    fallback = graph.RequireSlot(EnemyStateSlot.Default, DisplayName);
+                graph.AddTransition(chasingState, fallback, meter.IsPlayerLost, priority: 20);
             }
         }
     }

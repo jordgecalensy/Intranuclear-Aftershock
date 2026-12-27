@@ -2,6 +2,14 @@ using UnityEngine;
 
 namespace Failsafe.Scripts.EffectSystem.Targets
 {
+    // A held stasis effect and a timed shutdown can expire independently.
+    public interface IStasisLock
+    {
+        void SetStasisLock(bool held);
+    }
+
+    public interface IEmpSource { }
+
     /// <summary>
     /// Any AI agent that can be temporarily disabled (e.g. by StunEffect or Stasisable).
     /// </summary>

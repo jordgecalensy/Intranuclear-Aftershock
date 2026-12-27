@@ -30,7 +30,6 @@ MonoBehaviour:
   PreferredStalkDistance: 14
   StalkCloseSpeed: 0.74
   OffscreenCatchUpSpeed: 4.5
-  OffscreenCatchUpDistance: 18
   StalkCloakAmount: 0.84
   OffscreenRelocateCloakAmount: 0.97
   CoverSearchRadius: 26
@@ -41,7 +40,9 @@ MonoBehaviour:
   EnableIntelBeacon: 0
   IntelScanDelaySeconds: 12
   IntelPingIntervalSeconds: 6
-  IntelPingNoiseStrength: 9
+  IntelMaxRange: 45
+  IntelMaxRecipients: 1
+  IntelRequireNavMeshPath: 1
   GazeDetectionMaxDistance: 30
   GazeFocusHalfAngle: 9
   GazeNoticeHalfAngle: 14

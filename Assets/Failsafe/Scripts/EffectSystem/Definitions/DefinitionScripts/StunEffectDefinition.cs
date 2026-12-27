@@ -75,6 +75,9 @@ namespace Failsafe.Scripts.EffectSystem
             GameObject target = StatusEffectStateResolver.ResolveTargetObject(context);
 
             IDisableableAgent disableableAgent = ResolveDisableableAgent(target, context);
+            // EMP targets receive their own reaction from the grenade. Preserve the status and player locks.
+            if (disableableAgent is IEmpTarget && context.Source != null && context.Source.GetComponent<IEmpSource>() != null)
+                disableableAgent = null;
             PlayerControlBlocker playerControlBlocker = ResolvePlayerControlBlocker(target, context);
             float duration = StatusResistanceUtility.ApplyDurationMultiplier(
                 state,

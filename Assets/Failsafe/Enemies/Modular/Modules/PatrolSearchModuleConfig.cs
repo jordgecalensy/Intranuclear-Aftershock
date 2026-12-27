@@ -24,17 +24,19 @@ namespace Failsafe.Enemies.Modular
         [Min(0f)] public float SearchingSpeed = 3f;
         [Min(0f)] public float SearchingDuration = 2f;
         [Min(0f)] public float SearchRadius = 5f;
-        [Min(0f)] public float OffsetSearchingPoint = 10f;
         [Min(0f)] public float ChangePointInterval = 1f;
+
+        [Header("Intel Relay (Silent Investigation)")]
+        [Tooltip("Если включено: враг принимает переданные координаты игрока (от Немезиды, камер, других систем) и тихо идёт проверять точку без поднятия тревоги.")]
+        public bool AcceptIntelOrders = true;
 
         public override int InstallOrder => 20;
         public override string DisplayName => "Patrol, Check & Search";
 
         public override void Install(EnemyGraphBuilder graph, EnemyContext context)
         {
-            var defaultState = new DefaultState(context.Sensors, context.Transform, context.Movement);
+            var defaultState = graph.RequireSlot(EnemyStateSlot.Default, DisplayName);
             var patrolState = new PatrolState(
-                context.Sensors,
                 context.Transform,
                 context.MovePatterns,
                 context.Movement,
@@ -44,6 +46,35 @@ namespace Failsafe.Enemies.Modular
                 PatrolWaitTime,
                 context.ManualPatrolPoints,
                 context.LinkTraverser);
+
+            graph.RegisterSlot(EnemyStateSlot.Patrol, patrolState);
+            graph.AddTransition(defaultState, patrolState, () => true, priority: 0);
+
+            InvestigateIntelState investigateIntelState = null;
+            if (AcceptIntelOrders)
+            {
+                investigateIntelState = new InvestigateIntelState(
+                    context.Transform,
+                    context.MovePatterns,
+                    context.Movement,
+                    context.NavMeshAgent,
+                    PatrolSpeed,
+                    CheckRadius,
+                    CheckDuration,
+                    CheckInterval,
+                    context.LinkTraverser);
+
+                // Deliberately NOT marked engaged: silent coordinate checks do not raise alarm or block saves.
+                graph.RegisterSlot(EnemyStateSlot.InvestigateIntel, investigateIntelState, markEngaged: false);
+                context.RegisterService(investigateIntelState);
+
+                graph.AddTransition(defaultState, investigateIntelState, () => investigateIntelState.HasPendingOrder, priority: 5);
+                graph.AddTransition(patrolState, investigateIntelState, () => investigateIntelState.HasPendingOrder, priority: 5);
+                graph.AddTransition(investigateIntelState, patrolState, () => investigateIntelState.IsFinished, priority: 0);
+            }
+
+            if (!context.TryGetService(out AwarenessMeter meter))
+                return;
 
             var checkState = new CheckState(
                 context.Sensors,
@@ -64,7 +95,6 @@ namespace Failsafe.Enemies.Modular
                 AlertDuration);
 
             var searchingState = new SearchingState(
-                context.Sensors,
                 context.Transform,
                 context.MovePatterns,
                 context.Movement,
@@ -76,24 +106,25 @@ namespace Failsafe.Enemies.Modular
                 ChangePointInterval,
                 PatrolWaitTime);
 
-            graph.SetInitialState(defaultState);
-            graph.RegisterSlot(EnemyStateSlot.Default, defaultState, markEngaged: false);
-            graph.RegisterSlot(EnemyStateSlot.Patrol, patrolState, markEngaged: false);
             graph.RegisterSlot(EnemyStateSlot.Check, checkState, markEngaged: true);
             graph.RegisterSlot(EnemyStateSlot.Alert, alertState, markEngaged: true);
             graph.RegisterSlot(EnemyStateSlot.Search, searchingState, markEngaged: true);
 
-            graph.AddTransition(defaultState, patrolState, defaultState.IsPatroling, priority: 0);
             graph.AddTransition(checkState, patrolState, checkState.CheckEnd, priority: 0);
             graph.AddTransition(searchingState, patrolState, searchingState.SearchingEnd, priority: 0);
 
-            if (context.TryGetService(out AwarenessMeter meter))
+            graph.AddTransition(defaultState, alertState, meter.IsChasing, priority: 10);
+            graph.AddTransition(patrolState, alertState, meter.IsChasing, priority: 10);
+            graph.AddTransition(checkState, alertState, meter.IsChasing, priority: 10);
+            graph.AddTransition(searchingState, alertState, meter.IsChasing, priority: 10);
+            graph.AddTransition(patrolState, checkState, meter.IsAlerted, priority: 0);
+
+            if (investigateIntelState != null)
             {
-                graph.AddTransition(defaultState, alertState, meter.IsChasing, priority: 10);
-                graph.AddTransition(patrolState, alertState, meter.IsChasing, priority: 10);
-                graph.AddTransition(checkState, alertState, meter.IsChasing, priority: 10);
-                graph.AddTransition(searchingState, alertState, meter.IsChasing, priority: 10);
-                graph.AddTransition(patrolState, checkState, meter.IsAlerted, priority: 0);
+                graph.AddTransition(investigateIntelState, alertState, meter.IsChasing, priority: 10);
+                graph.AddTransition(investigateIntelState, checkState, meter.IsAlerted, priority: 5);
+                alertState.OnEnter += investigateIntelState.ClearPendingOrder;
+                checkState.OnEnter += investigateIntelState.ClearPendingOrder;
             }
         }
 

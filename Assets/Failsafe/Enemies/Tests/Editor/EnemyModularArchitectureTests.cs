@@ -9,6 +9,7 @@ using Failsafe.Scripts.Damage;
 using Failsafe.Scripts.EffectSystem;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -31,6 +32,7 @@ namespace Failsafe.Enemies.Tests
         [TearDown]
         public void TearDown()
         {
+            EnemyIntelRelay.ClearForTests();
             for (int i = _created.Count - 1; i >= 0; i--)
             {
                 if (_created[i] != null)
@@ -44,25 +46,22 @@ namespace Failsafe.Enemies.Tests
         [TestCase(BorzoiPrefabPath, BorzoiArchetypePath)]
         [TestCase(WalkerPrefabPath, WalkerArchetypePath)]
         [TestCase(SpiderPrefabPath, SpiderArchetypePath)]
-        public void CoreEnemyPrefab_HasExactLosslessModularArchetypeAndPassesValidation(string prefabPath, string archetypePath)
+        public void CoreEnemyPrefab_HasExpectedArchetypeAndPassesValidation(string prefabPath, string archetypePath)
         {
             GameObject prefab = LoadAsset<GameObject>(prefabPath);
             Enemy enemy = prefab.GetComponent<Enemy>();
             EnemyArchetypeConfig archetype = LoadAsset<EnemyArchetypeConfig>(archetypePath);
 
             Assert.That(enemy, Is.Not.Null);
-            Assert.That(enemy.EnemyConfig, Is.Not.Null, "Legacy config should remain assigned as rollback safety.");
             Assert.That(enemy.ArchetypeConfig, Is.SameAs(archetype));
             Assert.That(enemy.ArchetypeMetadata, Is.SameAs(archetype));
 
             List<string> issues = EnemyArchetypeValidator.ValidateEnemyObject(enemy);
             Assert.That(issues, Is.Empty, $"Validation failed for {prefabPath}: {string.Join("; ", issues)}");
-
-            AssertLosslessParity(enemy.EnemyConfig, prefab, archetype);
         }
 
         [Test]
-        public void Mastiff_ModularGraph_MatchesLegacyTransitionPrioritiesAndMeleeDamage()
+        public void Mastiff_ModularGraph_PreservesTransitionPrioritiesAndMeleeDamage()
         {
             GameObject prefab = LoadAsset<GameObject>(MastiffPrefabPath);
             GameObject instance = Track(UnityEngine.Object.Instantiate(prefab));
@@ -138,8 +137,8 @@ namespace Failsafe.Enemies.Tests
                 Assert.That(retreat, Is.Not.Null);
 
                 // MeleeAttackState must have ZERO direct Borzoi references in modular mode.
-                Assert.That(GetField<BorzoiGrenadeLauncher>(melee, "_grenadeLauncher"), Is.Null);
-                Assert.That(GetField<BorzoiRetreatState>(melee, "_retreatState"), Is.Null);
+                Assert.That(melee.GetType().GetField("_grenadeLauncher", BindingFlags.Instance | BindingFlags.NonPublic), Is.Null);
+                Assert.That(melee.GetType().GetField("_retreatState", BindingFlags.Instance | BindingFlags.NonPublic), Is.Null);
 
                 // Exact Chase priority order: Search(20) > Grenade(10) > Melee(5) > Retreat(0)
                 List<BehaviorState> chaseNext = chase.NextStates().ToList();
@@ -189,13 +188,13 @@ namespace Failsafe.Enemies.Tests
             Enemy enemy = host.AddComponent<Enemy>();
 
             EnemyArchetypeConfig archetype = Track(ScriptableObject.CreateInstance<EnemyArchetypeConfig>());
-            archetype.ConfigureCore("blind_stalker", "Blind Stalker", 120f, 120f, 120, null);
+            archetype.ConfigureCore("blind_stalker", "Blind Stalker", 120f, null);
             archetype.SetModules(new List<EnemyModuleConfig>
             {
                 new AwarenessModuleConfig { FillSpeed = 80f, DecaySpeed = 10f, AlertThreshold = 20f, ChaseThreshold = 100f, ChaseExitThreshold = 30f },
                 new HearingSensorModuleConfig { OriginDistanceHearing = 12f, AlertDistanceHearing = 24f, MinSoundStrength = 0.4f, MaxSoundStrength = 10f, AlertMinSoundStrength = 0.1f, HearFocusTime = 0.5f, AlertHearFocusTime = 0.1f },
                 new PatrolSearchModuleConfig { PatrolSpeed = 3f },
-                new ChaseModuleConfig { ChaseSpeed = 5f, RequireVisionToAttack = false },
+                new ChaseModuleConfig { ChaseSpeed = 5f },
                 new MeleeAttackModuleConfig { Damage = 30f, AttackRangeMin = 2.0f, AttackRangeMax = 2.5f, RequireVision = false }
             });
 
@@ -239,14 +238,14 @@ namespace Failsafe.Enemies.Tests
             Enemy enemy = host.AddComponent<Enemy>();
 
             EnemyArchetypeConfig archetype = Track(ScriptableObject.CreateInstance<EnemyArchetypeConfig>());
-            archetype.ConfigureCore("deaf_sentry", "Deaf Sentry", 90f, 120f, 120, null);
+            archetype.ConfigureCore("deaf_sentry", "Deaf Sentry", 90f, null);
             archetype.SetModules(new List<EnemyModuleConfig>
             {
                 new AwarenessModuleConfig(),
                 new VisionSensorModuleConfig { OriginDistanceSight = 18f, AlertDistanceSight = 32f, OriginAngleView = 40f, AlertAngleView = 70f, VisualFocusTime = 1.5f, AlertVisualFocusTime = 0.2f },
                 new PatrolSearchModuleConfig(),
-                new ChaseModuleConfig { ChaseSpeed = 4f, RequireVisionToAttack = true },
-                new RangedAttackModuleConfig { Damage = 12f, AttackRangeMin = 10f, AttackRangeMax = 16f, RequireVision = true }
+                new ChaseModuleConfig { ChaseSpeed = 4f },
+                new RangedAttackModuleConfig { AttackRangeMin = 10f, AttackRangeMax = 16f, RequireVision = true }
             });
 
             SetField(enemy, "_archetypeConfig", archetype);
@@ -275,7 +274,7 @@ namespace Failsafe.Enemies.Tests
         public void ArchetypeModules_InstallDeterministicallyRegardlessOfInspectorOrder()
         {
             EnemyArchetypeConfig archetype = Track(ScriptableObject.CreateInstance<EnemyArchetypeConfig>());
-            archetype.ConfigureCore("reversed", "Reversed", 100f, 120f, 120, null);
+            archetype.ConfigureCore("reversed", "Reversed", 100f, null);
             archetype.SetModules(new List<EnemyModuleConfig>
             {
                 new ChargeModuleConfig(),
@@ -298,18 +297,54 @@ namespace Failsafe.Enemies.Tests
         }
 
         [Test]
+        public void ChaseWithoutPatrol_HasEntryAndReturnAndIgnoresUnconfiguredSensor()
+        {
+            GameObject host = Track(new GameObject("HearingOnly"));
+            host.AddComponent<NavMeshAgent>();
+            var enemy = host.AddComponent<Enemy>();
+            var visual = host.AddComponent<VisualSensor>();
+            var noise = host.AddComponent<NoiseSensor>();
+            var archetype = Track(ScriptableObject.CreateInstance<EnemyArchetypeConfig>());
+            archetype.ConfigureCore("guard", "Guard", 100f, null);
+            archetype.SetModules(new List<EnemyModuleConfig>
+            {
+                new ChaseModuleConfig(), new AwarenessModuleConfig(), new HearingSensorModuleConfig()
+            });
+
+            var graph = BuildModularGraphForTest(enemy, archetype, out var context);
+            using (context)
+            {
+                Assert.That(visual.enabled, Is.False);
+                Assert.That(context.Sensors, Is.EquivalentTo(new Sensor[] { noise }));
+                var idle = graph.StateMachine.GetState<DefaultState>();
+                var chase = graph.StateMachine.GetState<ChasingState>();
+                Assert.That(idle.NextStates(), Does.Contain(chase));
+                Assert.That(chase.NextStates(), Does.Contain(idle));
+            }
+        }
+
+        [Test]
+        public void Validator_RejectsAttackWithoutChase()
+        {
+            var archetype = Track(ScriptableObject.CreateInstance<EnemyArchetypeConfig>());
+            archetype.ConfigureCore("guard", "Guard", 100f, null);
+            archetype.SetModules(new List<EnemyModuleConfig> { new PatrolSearchModuleConfig(), new RangedAttackModuleConfig() });
+            Assert.That(archetype.ValidateAll().Any(issue => issue.Contains("ChaseModuleConfig")), Is.True);
+        }
+
+        [Test]
         public void Validator_FlagsMissingPrefabComponentsAndVisionDependencyMismatch()
         {
             GameObject host = Track(new GameObject("MisconfiguredEnemy"));
             Enemy enemy = host.AddComponent<Enemy>();
 
             EnemyArchetypeConfig archetype = Track(ScriptableObject.CreateInstance<EnemyArchetypeConfig>());
-            archetype.ConfigureCore("bad_enemy", "Bad", 100f, 120f, 120, null);
+            archetype.ConfigureCore("bad_enemy", "Bad", 100f, null);
             archetype.SetModules(new List<EnemyModuleConfig>
             {
                 new AwarenessModuleConfig(),
                 new HearingSensorModuleConfig(),
-                new ChaseModuleConfig { RequireVisionToAttack = true },
+                new ChaseModuleConfig(),
                 new MeleeAttackModuleConfig(),
                 new ChargeModuleConfig()
             });
@@ -317,174 +352,341 @@ namespace Failsafe.Enemies.Tests
 
             List<string> issues = EnemyArchetypeValidator.ValidateEnemyObject(enemy);
             Assert.That(issues.Any(i => i.Contains("NoiseSensor")), Is.True);
-            Assert.That(issues.Any(i => i.Contains("RequireVisionToAttack")), Is.True);
+            Assert.That(issues.Any(i => i.Contains("RequireVision")), Is.True);
             Assert.That(issues.Any(i => i.Contains("MeleeHitbox")), Is.True);
             Assert.That(issues.Any(i => i.Contains("CapsuleCollider")), Is.True);
         }
 
-        private static void AssertLosslessParity(
-            Enemy_ScriptableObject legacy,
-            GameObject prefab,
-            EnemyArchetypeConfig archetype)
+        [Test]
+        public void Mastiff_WeakPointBreakWhileInStasis_StillAppliesPermanentSpeedReduction()
         {
-            Assert.That(archetype.PersistenceArchetypeId, Is.EqualTo(legacy.PersistenceArchetypeId));
-            Assert.That(archetype.EnemyName, Is.EqualTo(legacy.enemyName));
-            Assert.That(archetype.MaxHealth, Is.EqualTo(legacy.enemyHealth));
-            Assert.That(archetype.Acceleration, Is.EqualTo(legacy.accelaration));
-            Assert.That(archetype.AngularSpeed, Is.EqualTo(legacy.angelarSpeed));
-            Assert.That(archetype.DummyPrefab == legacy.DummyPrefab, Is.True);
-
-            var awareness = archetype.GetModule<AwarenessModuleConfig>();
-            Assert.That(awareness, Is.Not.Null);
-            Assert.That(awareness.FillSpeed, Is.EqualTo(legacy.FillSpeed));
-            Assert.That(awareness.DecaySpeed, Is.EqualTo(legacy.DecaySpeed));
-            Assert.That(awareness.DecayDelay, Is.EqualTo(legacy.DecayDelay));
-            Assert.That(awareness.AlertThreshold, Is.EqualTo(legacy.AlertThreshold));
-            Assert.That(awareness.ChaseThreshold, Is.EqualTo(legacy.ChaseThreshold));
-            Assert.That(awareness.ChaseExitThreshold, Is.EqualTo(legacy.ChaseExitThreshold));
-
-            var vision = archetype.GetModule<VisionSensorModuleConfig>();
-            Assert.That(vision, Is.Not.Null);
-            Assert.That(vision.OriginDistanceSight, Is.EqualTo(legacy.OriginDistanceSight));
-            Assert.That(vision.AlertDistanceSight, Is.EqualTo(legacy.AlertDistanceSight));
-            Assert.That(vision.OriginAngleView, Is.EqualTo(legacy.OrginAngleViev));
-            Assert.That(vision.AlertAngleView, Is.EqualTo(legacy.AlertAngleViev));
-            Assert.That(vision.VisualFocusTime, Is.EqualTo(legacy.VisualFocusTime));
-            Assert.That(vision.AlertVisualFocusTime, Is.EqualTo(legacy.AlertVisualFocusTime));
-
-            var hearing = archetype.GetModule<HearingSensorModuleConfig>();
-            Assert.That(hearing, Is.Not.Null);
-            Assert.That(hearing.OriginDistanceHearing, Is.EqualTo(legacy.OriginDistanceHearing));
-            Assert.That(hearing.AlertDistanceHearing, Is.EqualTo(legacy.AlertDistanceHearing));
-            Assert.That(hearing.MinSoundStrength, Is.EqualTo(legacy.MinSoundStr));
-            Assert.That(hearing.MaxSoundStrength, Is.EqualTo(legacy.MaxSoundStr));
-            Assert.That(hearing.AlertMinSoundStrength, Is.EqualTo(legacy.AlertMinSoundStr));
-            Assert.That(hearing.HearFocusTime, Is.EqualTo(legacy.HearFocusTime));
-            Assert.That(hearing.AlertHearFocusTime, Is.EqualTo(legacy.AlertHearFocusTime));
-
-            var patrol = archetype.GetModule<PatrolSearchModuleConfig>();
-            Assert.That(patrol, Is.Not.Null);
-            Assert.That(patrol.PatrolSpeed, Is.EqualTo(legacy.PatrolingSpeed));
-            Assert.That(patrol.PatrolWaitTime, Is.EqualTo(legacy.PatrollingWaitTime));
-            Assert.That(patrol.CheckRadius, Is.EqualTo(legacy.CheckRadius));
-            Assert.That(patrol.CheckDuration, Is.EqualTo(legacy.CheckDuration));
-            Assert.That(patrol.CheckInterval, Is.EqualTo(legacy.CheckInterval));
-            Assert.That(patrol.SearchingSpeed, Is.EqualTo(legacy.SearchingSpeed));
-            Assert.That(patrol.SearchingDuration, Is.EqualTo(legacy.SearchingDuration));
-            Assert.That(patrol.SearchRadius, Is.EqualTo(legacy.SearchRadius));
-            Assert.That(patrol.OffsetSearchingPoint, Is.EqualTo(legacy.offsetSearchingPoint));
-            Assert.That(patrol.ChangePointInterval, Is.EqualTo(legacy.changePointInterval));
-
-            var chase = archetype.GetModule<ChaseModuleConfig>();
-            Assert.That(chase, Is.Not.Null);
-            Assert.That(chase.ChaseSpeed, Is.EqualTo(legacy.ChaseSpeed));
-
-            if (legacy.attackType == Enemy_ScriptableObject.AttackType.Melee)
+            Enemy enemy = CreateInitializedMastiffForStunTests(out EnemyContext ctx);
+            try
             {
-                var melee = archetype.GetModule<MeleeAttackModuleConfig>();
-                Assert.That(melee, Is.Not.Null);
-                Assert.That(archetype.GetModule<RangedAttackModuleConfig>(), Is.Null);
-                Assert.That(melee.Damage, Is.EqualTo(legacy.Damage));
-                Assert.That(melee.AttackRangeMin, Is.EqualTo(legacy.AttackRangeMin));
-                Assert.That(melee.AttackRangeMax, Is.EqualTo(legacy.AttackRangeMax));
-                Assert.That(melee.AttackDelay, Is.EqualTo(legacy.AttackDelay));
-                Assert.That(melee.AttackCooldown, Is.EqualTo(legacy.AttackCooldown));
-                Assert.That(melee.MeleeRecoilDuration, Is.EqualTo(legacy.MeleeRecoilDuration));
-                Assert.That(melee.MeleeStepDistance, Is.EqualTo(legacy.MeleeStepDistance));
-                Assert.That(melee.MeleeStepSpeed, Is.EqualTo(legacy.MeleeStepSpeed));
-                Assert.That(melee.MeleeStepStoppingDistance, Is.EqualTo(legacy.MeleeStepStoppingDistance));
+                Assert.That(enemy.Movement.SpeedMultiplier, Is.EqualTo(1f));
+
+                enemy.SetStasisLock(true);
+                Assert.That(enemy.CurrentState, Is.InstanceOf<DisabledState>());
+
+                enemy.TriggerWeakPointStun(2f, 25f);
+
+                Assert.That(enemy.CurrentState, Is.InstanceOf<DisabledState>());
+                Assert.That(enemy.Movement.SpeedMultiplier, Is.EqualTo(0.75f).Within(0.001f));
             }
-            else
+            finally
             {
-                var ranged = archetype.GetModule<RangedAttackModuleConfig>();
-                Assert.That(ranged, Is.Not.Null);
-                Assert.That(archetype.GetModule<MeleeAttackModuleConfig>(), Is.Null);
-                Assert.That(ranged.Damage, Is.EqualTo(legacy.Damage));
-                Assert.That(ranged.AttackRangeMin, Is.EqualTo(legacy.AttackRangeMin));
-                Assert.That(ranged.AttackRangeMax, Is.EqualTo(legacy.AttackRangeMax));
-                Assert.That(ranged.AttackDuration, Is.EqualTo(legacy.AttackDuration));
-                Assert.That(ranged.AttackDelay, Is.EqualTo(legacy.AttackDelay));
-                Assert.That(ranged.AttackCooldown, Is.EqualTo(legacy.AttackCooldown));
-                Assert.That(ranged.LaserVfxPrefab == legacy._laserVfxPrefab, Is.True);
-                Assert.That(ranged.LaserProjectilePrefab == legacy._laserProjectilePrefab, Is.True);
-            }
-
-            if (legacy.EnableCharge)
-            {
-                var charge = archetype.GetModule<ChargeModuleConfig>();
-                Assert.That(charge, Is.Not.Null);
-                Assert.That(charge.ChargeMinRange, Is.EqualTo(legacy.ChargeMinRange));
-                Assert.That(charge.ChargeMaxRange, Is.EqualTo(legacy.ChargeMaxRange));
-                Assert.That(charge.ChargePrepareDuration, Is.EqualTo(legacy.ChargePrepareDuration));
-                Assert.That(charge.ChargeSpeed, Is.EqualTo(legacy.ChargeSpeed));
-                Assert.That(charge.ChargeTurnSpeed, Is.EqualTo(legacy.ChargeTurnSpeed));
-                Assert.That(charge.ChargeDistance, Is.EqualTo(legacy.ChargeDistance));
-                Assert.That(charge.ChargeRecoveryDuration, Is.EqualTo(legacy.ChargeRecoveryDuration));
-                Assert.That(charge.ChargeCooldown, Is.EqualTo(legacy.ChargeCooldown));
-                Assert.That(charge.ChargeWallStunDuration, Is.EqualTo(legacy.ChargeWallStunDuration));
-                Assert.That(charge.ChargeHitEffects == legacy.ChargeHitEffects, Is.True);
-                Assert.That(charge.ChargeObstacleLayers.value, Is.EqualTo(legacy.ChargeObstacleLayers.value));
-                Assert.That(charge.ChargeTargetLayers.value, Is.EqualTo(legacy.ChargeTargetLayers.value));
-                Assert.That(charge.ChargePushableLayers.value, Is.EqualTo(legacy.ChargePushableLayers.value));
-                Assert.That(charge.ChargePushMaxMass, Is.EqualTo(legacy.ChargePushMaxMass));
-                Assert.That(charge.ChargePushMaxSize, Is.EqualTo(legacy.ChargePushMaxSize));
-                Assert.That(charge.ChargePushSpeed, Is.EqualTo(legacy.ChargePushSpeed));
-            }
-            else
-            {
-                Assert.That(archetype.GetModule<ChargeModuleConfig>(), Is.Null);
-            }
-
-            BorzoiGrenadeLauncher launcher = prefab.GetComponent<BorzoiGrenadeLauncher>();
-            if (launcher != null)
-            {
-                var grenade = archetype.GetModule<GrenadeLauncherModuleConfig>();
-                Assert.That(grenade, Is.Not.Null);
-                Assert.That(grenade.GrenadesPerBelt, Is.EqualTo(GetField<int>(launcher, "_grenadesPerBelt")));
-                Assert.That(grenade.FlashGrenadesPerBelt, Is.EqualTo(GetField<int>(launcher, "_flashGrenadesPerBelt")));
-                Assert.That(grenade.MinRange, Is.EqualTo(GetField<float>(launcher, "_minRange")));
-                Assert.That(grenade.MaxRange, Is.EqualTo(GetField<float>(launcher, "_maxRange")));
-                Assert.That(grenade.ThrowCooldown, Is.EqualTo(GetField<float>(launcher, "_throwCooldown")));
-                Assert.That(grenade.FlightTime, Is.EqualTo(GetField<float>(launcher, "_flightTime")));
-                Assert.That(grenade.RetreatSpeed, Is.EqualTo(GetField<float>(launcher, "_retreatSpeed")));
-                Assert.That(grenade.DefensiveMeleeEffects == GetField<EffectBundle>(launcher, "_defensiveMeleeEffects"), Is.True);
-                Assert.That(grenade.SpentMeleeDamageMultiplier, Is.EqualTo(GetField<float>(launcher, "_spentMeleeDamageMultiplier")));
-                Assert.That(grenade.SpentMeleeCooldownMultiplier, Is.EqualTo(GetField<float>(launcher, "_spentMeleeCooldownMultiplier")));
-            }
-            else
-            {
-                Assert.That(archetype.GetModule<GrenadeLauncherModuleConfig>(), Is.Null);
-            }
-
-            Enemy prefabEnemy = prefab.GetComponent<Enemy>();
-            if (GetField<WeakPoint>(prefabEnemy, "_stunWeakPoint") != null)
-            {
-                var wp = archetype.GetModule<WeakPointStunModuleConfig>();
-                Assert.That(wp, Is.Not.Null);
-                Assert.That(wp.StunDuration, Is.EqualTo(GetField<float>(prefabEnemy, "_weakPointStunDuration")));
-                Assert.That(wp.MoveSpeedReductionPercent, Is.EqualTo(GetField<float>(prefabEnemy, "_weakPointMoveSpeedReductionPercent")));
-            }
-            else
-            {
-                Assert.That(archetype.GetModule<WeakPointStunModuleConfig>(), Is.Null);
-            }
-
-            bool hasPhysicsStun = legacy.MinStunTime > 0 || legacy.MaxStunTime > 0 || legacy.StunMultiplier > 0f;
-            if (hasPhysicsStun)
-            {
-                var phys = archetype.GetModule<PhysicsStunModuleConfig>();
-                Assert.That(phys, Is.Not.Null);
-                Assert.That(phys.MinStunTime, Is.EqualTo(legacy.MinStunTime));
-                Assert.That(phys.MaxStunTime, Is.EqualTo(legacy.MaxStunTime));
-                Assert.That(phys.StunMultiplier, Is.EqualTo(legacy.StunMultiplier));
-            }
-            else
-            {
-                Assert.That(archetype.GetModule<PhysicsStunModuleConfig>(), Is.Null);
+                ctx.Dispose();
             }
         }
 
-        private static EnemyBuiltGraph BuildModularGraphForTest(
+        [Test]
+        public void Mastiff_WeakPointStunInterruptedByStasis_PreservesSpeedReductionWithoutLeakingCallback()
+        {
+            Enemy enemy = CreateInitializedMastiffForStunTests(out EnemyContext ctx);
+            try
+            {
+                enemy.TriggerWeakPointStun(2f, 25f);
+                Assert.That(enemy.CurrentState, Is.InstanceOf<StunnedState>());
+                Assert.That(enemy.Movement.SpeedMultiplier, Is.EqualTo(1f));
+
+                // Stasis interrupts the weak-point stun mid-way; the -25% debuff must not be lost.
+                enemy.SetStasisLock(true);
+                Assert.That(enemy.CurrentState, Is.InstanceOf<DisabledState>());
+                Assert.That(enemy.Movement.SpeedMultiplier, Is.EqualTo(0.75f).Within(0.001f));
+
+                // Release Stasis and let DisabledState exit back to initial state.
+                enemy.SetStasisLock(false);
+                enemy.DebugStateMachine.Update();
+                Assert.That(enemy.CurrentState, Is.Not.InstanceOf<DisabledState>());
+
+                // Reset speed to verify an unrelated EMP stun does NOT re-trigger stale weak-point callbacks.
+                enemy.Movement.SpeedMultiplier = 1f;
+                enemy.OnEmpHit(Vector3.forward, 0.5f);
+                Assert.That(enemy.CurrentState, Is.InstanceOf<StunnedState>());
+                var stunned = (StunnedState)enemy.CurrentState;
+                SetField(stunned, "_stunProgress", 1f);
+                enemy.DebugStateMachine.Update();
+
+                Assert.That(enemy.CurrentState, Is.Not.InstanceOf<StunnedState>());
+                Assert.That(enemy.Movement.SpeedMultiplier, Is.EqualTo(1f).Within(0.001f));
+            }
+            finally
+            {
+                ctx.Dispose();
+            }
+        }
+
+        [Test]
+        public void Borzoi_AnimatorController_SplitsUpperBodyLayerWithMaskAndPreservesLocomotion()
+        {
+            AnimatorController controller = LoadAsset<AnimatorController>(BorzoiUpperBodyRigBuilder.BorzoiControllerPath);
+            AvatarMask mask = LoadAsset<AvatarMask>(BorzoiUpperBodyRigBuilder.BorzoiMaskPath);
+
+            Assert.That(controller.layers.Length, Is.EqualTo(2));
+            Assert.That(controller.layers[0].name, Is.EqualTo("Base Layer"));
+            Assert.That(controller.layers[1].name, Is.EqualTo("Melee"));
+            Assert.That(controller.layers[1].avatarMask, Is.SameAs(mask));
+            Assert.That(controller.layers[1].blendingMode, Is.EqualTo(AnimatorLayerBlendingMode.Override));
+            Assert.That(controller.layers[1].defaultWeight, Is.EqualTo(0f));
+
+            // Base Layer must stay on Locomotion (no Idle -> CombatIdle freeze) and retain backpedal clips.
+            AnimatorStateMachine baseSm = controller.layers[0].stateMachine;
+            AnimatorState idle = baseSm.states.Select(s => s.state).FirstOrDefault(s => s.name == "Idle");
+            Assert.That(idle, Is.Not.Null);
+            Assert.That(idle.motion, Is.InstanceOf<BlendTree>());
+            Assert.That(idle.transitions.Any(t => t.destinationState != null && t.destinationState.name == "CombatIdle"), Is.False);
+            var blendTree = (BlendTree)idle.motion;
+            Assert.That(blendTree.children.Any(c => c.threshold <= -4f), Is.True);
+            Assert.That(blendTree.children.Any(c => c.threshold >= 4f), Is.True);
+
+            // Melee (UpperBody) Layer must hold all throw, reload, and melee states with valid clips.
+            AnimatorStateMachine meleeSm = controller.layers[1].stateMachine;
+            string[] expectedUpperStates =
+            {
+                "CombatIdle", "Attack", "AttackRecoil", "SpinAttack",
+                "SpinAttackRecoil", "Throw", "Reload", "ReloadEnd"
+            };
+            foreach (string stateName in expectedUpperStates)
+            {
+                AnimatorState st = meleeSm.states.Select(s => s.state).FirstOrDefault(s => s.name == stateName);
+                Assert.That(st, Is.Not.Null, $"Expected upper-body state '{stateName}' on Melee layer.");
+                Assert.That(st.motion, Is.Not.Null, $"Upper-body state '{stateName}' is missing its animation clip.");
+                Assert.That(st.writeDefaultValues, Is.False);
+            }
+
+            // Mask must isolate upper body (joint9_M+) while leaving pelvis/legs controlled by Base Layer.
+            var maskWeights = new Dictionary<string, bool>();
+            for (int i = 0; i < mask.transformCount; i++)
+                maskWeights[mask.GetTransformPath(i)] = mask.GetTransformActive(i);
+
+            Assert.That(maskWeights["model:DeformationSystem"], Is.False);
+            Assert.That(maskWeights["model:DeformationSystem/model:Root_M"], Is.False);
+            Assert.That(maskWeights["model:DeformationSystem/model:Root_M/model:joint2_L"], Is.False);
+            Assert.That(maskWeights["model:DeformationSystem/model:Root_M/model:joint2_R"], Is.False);
+            Assert.That(maskWeights["EyePosition"], Is.False);
+
+            Assert.That(maskWeights["model:DeformationSystem/model:Root_M/model:joint9_M"], Is.True);
+            Assert.That(maskWeights["model:DeformationSystem/model:Root_M/model:joint9_M/model:joint10_M"], Is.True);
+            Assert.That(maskWeights.Any(kv => kv.Key.EndsWith("/GrenadeLaunchPoint") && kv.Value), Is.True);
+            Assert.That(maskWeights.Any(kv => kv.Key.EndsWith("/GrenadeBeltWeakPoint") && kv.Value), Is.True);
+            Assert.That(maskWeights.Any(kv => kv.Key.EndsWith("/MeleeHitbox") && kv.Value), Is.True);
+        }
+
+        [Test]
+        public void Borzoi_GrenadeAttackState_SupportsUpperBodyLayerBackpedalingWithoutInterruptingThrow()
+        {
+            GameObject prefab = LoadAsset<GameObject>(BorzoiPrefabPath);
+            GameObject instance = Track(UnityEngine.Object.Instantiate(prefab));
+            Enemy enemy = instance.GetComponent<Enemy>();
+            BorzoiGrenadeLauncher launcher = instance.GetComponent<BorzoiGrenadeLauncher>();
+
+            EnemyBuiltGraph built = BuildModularGraphForTest(enemy, enemy.ArchetypeConfig, out EnemyContext ctx);
+            try
+            {
+                var grenadeState = built.StateMachine.GetState<BorzoiGrenadeAttackState>();
+                Assert.That(grenadeState, Is.Not.Null);
+                Assert.That(grenadeState, Is.InstanceOf<IEnemyLocomotionOverride>());
+                Assert.That(GetField<int>(grenadeState, "_actionLayerIndex"), Is.EqualTo(1));
+                Assert.That(GetField<bool>(grenadeState, "_enableKiteRetreat"), Is.True);
+
+                // Baseline range semantics stay intact while kiting supports targets below MinRange.
+                Vector3 closeTarget = instance.transform.position + Vector3.forward * 6f;
+                Vector3 farTarget = instance.transform.position + Vector3.forward * 14f;
+                Assert.That(launcher.IsInRange(closeTarget), Is.False);
+                Assert.That(launcher.IsWithinMaxRange(closeTarget), Is.True);
+                Assert.That(launcher.IsWithinMaxRange(farTarget), Is.False);
+
+                // Mid-throw and mid-reload must never be interrupted by CanLeave().
+                Type phaseEnum = typeof(BorzoiGrenadeAttackState).GetNestedType("Phase", BindingFlags.NonPublic);
+                Assert.That(phaseEnum, Is.Not.Null);
+                SetField(grenadeState, "_phase", Enum.Parse(phaseEnum, "Throwing"));
+                Assert.That(grenadeState.CanLeave(), Is.False);
+
+                SetField(grenadeState, "_phase", Enum.Parse(phaseEnum, "Reloading"));
+                Assert.That(grenadeState.CanLeave(), Is.False);
+
+                // While backpedaling is active, locomotion override reports retreat animation & suppresses Stop-Turn-Go.
+                SetField(grenadeState, "_isBackpedaling", true);
+                Assert.That(grenadeState.SuppressStandardLocomotion, Is.True);
+                Assert.That(grenadeState.IsRetreatingAnimation, Is.True);
+            }
+            finally
+            {
+                ctx.Dispose();
+            }
+        }
+
+        private Enemy CreateInitializedMastiffForStunTests(out EnemyContext ctx)
+        {
+            GameObject prefab = LoadAsset<GameObject>(MastiffPrefabPath);
+            GameObject instance = Track(UnityEngine.Object.Instantiate(prefab));
+            Enemy enemy = instance.GetComponent<Enemy>();
+
+            EnemyBuiltGraph built = BuildModularGraphForTest(enemy, enemy.ArchetypeConfig, out ctx);
+            SetField(enemy, "_context", ctx);
+            SetField(enemy, "_builtGraph", built);
+            SetField(enemy, "_stateMachine", built.StateMachine);
+            SetField(enemy, "_enemyMovement", ctx.Movement);
+            if (ctx.TryGetService(out AwarenessMeter meter))
+                SetField(enemy, "_awarenessMeter", meter);
+            return enemy;
+        }
+
+        [Test]
+        public void EnemyIntelRelay_DispatchesToNearestFreeRobotWithoutRaisingAlertnessOrEngagement()
+        {
+            EnemyIntelRelay.ClearForTests();
+            Enemy busyClose = CreateInitializedMastiffForStunTests(out EnemyContext busyCtx);
+            Enemy freeNear = CreateInitializedMastiffForStunTests(out EnemyContext nearCtx);
+            Enemy freeFar = CreateInitializedMastiffForStunTests(out EnemyContext farCtx);
+
+            try
+            {
+                Vector3 playerPos = new Vector3(10f, 0f, 0f);
+                busyClose.transform.position = new Vector3(12f, 0f, 0f); // 2m away, but busy in Stasis
+                freeNear.transform.position = new Vector3(15f, 0f, 0f);  // 5m away, calm
+                freeFar.transform.position = new Vector3(30f, 0f, 0f);   // 20m away, calm
+
+                // Move free robots into PatrolState and put busyClose into DisabledState (Stasis).
+                busyClose.SetStasisLock(true);
+                freeNear.DebugStateMachine.Update();
+                freeFar.DebugStateMachine.Update();
+                Assert.That(freeNear.CurrentState, Is.InstanceOf<PatrolState>());
+                Assert.That(freeFar.CurrentState, Is.InstanceOf<PatrolState>());
+
+                EnemyIntelRelay.Register(busyClose);
+                EnemyIntelRelay.Register(freeNear);
+                EnemyIntelRelay.Register(freeFar);
+
+                var notified = new List<IEnemyIntelReceiver>();
+                int count = EnemyIntelRelay.DispatchPlayerPosition(
+                    playerPos,
+                    maxRange: 45f,
+                    maxRecipients: 1,
+                    requireNavMeshPath: false,
+                    notifiedRecipients: notified);
+
+                Assert.That(count, Is.EqualTo(1));
+                Assert.That(notified[0], Is.SameAs(freeNear));
+
+                // Next FSM tick transitions nearest calm robot to InvestigateIntelState with ZERO alarm / engagement.
+                freeNear.DebugStateMachine.Update();
+                freeFar.DebugStateMachine.Update();
+
+                Assert.That(freeNear.CurrentState, Is.InstanceOf<InvestigateIntelState>());
+                var intelState = (InvestigateIntelState)freeNear.CurrentState;
+                Assert.That(intelState.TargetPoint, Is.EqualTo(playerPos));
+                Assert.That(freeNear.DebugAlertness, Is.EqualTo(0f));
+                Assert.That(freeNear.IsEngagedWithPlayer, Is.False);
+                Assert.That(freeFar.CurrentState, Is.InstanceOf<PatrolState>());
+
+                // Fresh coordinate ping updates the active InvestigateIntelState cleanly without raising alertness.
+                Vector3 updatedPos = new Vector3(14f, 0f, 6f);
+                int secondCount = EnemyIntelRelay.DispatchPlayerPosition(
+                    updatedPos,
+                    maxRange: 45f,
+                    maxRecipients: 1,
+                    requireNavMeshPath: false);
+                Assert.That(secondCount, Is.EqualTo(1));
+                Assert.That(intelState.TargetPoint, Is.EqualTo(updatedPos));
+                Assert.That(freeNear.DebugAlertness, Is.EqualTo(0f));
+                Assert.That(freeNear.IsEngagedWithPlayer, Is.False);
+
+                // Only when the robot actually spots the player (Awareness -> 100) does Alert/Engagement trigger.
+                freeNear.DebugAwarenessMeter.DebugSetAlertness(100f);
+                freeNear.DebugStateMachine.Update();
+                Assert.That(freeNear.CurrentState, Is.InstanceOf<AlertState>());
+                Assert.That(freeNear.IsEngagedWithPlayer, Is.True);
+            }
+            finally
+            {
+                busyCtx.Dispose();
+                nearCtx.Dispose();
+                farCtx.Dispose();
+            }
+        }
+
+        [Test]
+        public void EnemyIntelRelay_WorksForDeafVisionOnlyRobotAndRespectsAcceptIntelOrdersToggle()
+        {
+            EnemyIntelRelay.ClearForTests();
+
+            // Verify all 4 core archetypes have AcceptIntelOrders enabled by default.
+            foreach (string path in new[] { MastiffArchetypePath, BorzoiArchetypePath, WalkerArchetypePath, SpiderArchetypePath })
+            {
+                EnemyArchetypeConfig cfg = LoadAsset<EnemyArchetypeConfig>(path);
+                Assert.That(cfg.GetModule<PatrolSearchModuleConfig>().AcceptIntelOrders, Is.True, $"Expected AcceptIntelOrders=true on {path}");
+            }
+
+            // Build a deaf vision-only enemy (NO NoiseSensor) with AcceptIntelOrders = true.
+            Enemy deafAccepting = CreateVisionOnlyEnemyForIntelTest(acceptIntel: true, out EnemyContext deafCtx);
+            // Build an enemy with AcceptIntelOrders = false.
+            Enemy optOutEnemy = CreateVisionOnlyEnemyForIntelTest(acceptIntel: false, out EnemyContext optOutCtx);
+
+            try
+            {
+                deafAccepting.transform.position = new Vector3(5f, 0f, 0f);
+                optOutEnemy.transform.position = new Vector3(1f, 0f, 0f); // Closer, but opted out!
+
+                deafAccepting.DebugStateMachine.Update();
+                optOutEnemy.DebugStateMachine.Update();
+
+                EnemyIntelRelay.Register(deafAccepting);
+                EnemyIntelRelay.Register(optOutEnemy);
+
+                Assert.That(optOutEnemy.CanAcceptIntelOrder, Is.False);
+                Assert.That(optOutEnemy.DebugStateMachine.GetState<InvestigateIntelState>(), Is.Null);
+                Assert.That(deafAccepting.CanAcceptIntelOrder, Is.True);
+
+                Vector3 targetPos = Vector3.zero;
+                int count = EnemyIntelRelay.DispatchPlayerPosition(targetPos, maxRange: 30f, maxRecipients: 2, requireNavMeshPath: false);
+
+                Assert.That(count, Is.EqualTo(1));
+                deafAccepting.DebugStateMachine.Update();
+                Assert.That(deafAccepting.CurrentState, Is.InstanceOf<InvestigateIntelState>());
+                Assert.That(deafAccepting.DebugAlertness, Is.EqualTo(0f));
+                Assert.That(deafAccepting.IsEngagedWithPlayer, Is.False);
+            }
+            finally
+            {
+                deafCtx.Dispose();
+                optOutCtx.Dispose();
+            }
+        }
+
+        private Enemy CreateVisionOnlyEnemyForIntelTest(bool acceptIntel, out EnemyContext ctx)
+        {
+            GameObject host = Track(new GameObject(acceptIntel ? "DeafIntelAccepting" : "IntelOptOut"));
+            host.AddComponent<NavMeshAgent>();
+            host.AddComponent<Animator>();
+            host.AddComponent<EnemyAnimator>();
+            host.AddComponent<VisualSensor>();
+            host.AddComponent<WeaponController>();
+            Enemy enemy = host.AddComponent<Enemy>();
+
+            EnemyArchetypeConfig archetype = Track(ScriptableObject.CreateInstance<EnemyArchetypeConfig>());
+            archetype.ConfigureCore(acceptIntel ? "deaf_intel" : "opt_out", "TestBot", 100f, null);
+            archetype.SetModules(new List<EnemyModuleConfig>
+            {
+                new AwarenessModuleConfig(),
+                new VisionSensorModuleConfig(),
+                new PatrolSearchModuleConfig { AcceptIntelOrders = acceptIntel },
+                new ChaseModuleConfig(),
+                new RangedAttackModuleConfig()
+            });
+            SetField(enemy, "_archetypeConfig", archetype);
+
+            EnemyBuiltGraph built = BuildModularGraphForTest(enemy, archetype, out ctx);
+            SetField(enemy, "_context", ctx);
+            SetField(enemy, "_builtGraph", built);
+            SetField(enemy, "_stateMachine", built.StateMachine);
+            SetField(enemy, "_enemyMovement", ctx.Movement);
+            if (ctx.TryGetService(out AwarenessMeter meter))
+                SetField(enemy, "_awarenessMeter", meter);
+            return enemy;
+        }
+
+        internal static EnemyBuiltGraph BuildModularGraphForTest(
             Enemy enemy,
             EnemyArchetypeConfig archetype,
             out EnemyContext context)
@@ -493,10 +695,9 @@ namespace Failsafe.Enemies.Tests
             EnemyAnimator enemyAnimator = enemy.GetComponent<EnemyAnimator>();
             NavMeshAgent agent = enemy.GetComponent<NavMeshAgent>();
             Rigidbody rb = enemy.GetComponent<Rigidbody>();
-            WeaponController weapon = enemy.GetComponent<WeaponController>();
             EnemyLinkTraverser linkTraverser = enemy.GetComponent<EnemyLinkTraverser>();
             EnemyAudioManagerBase audio = enemy.GetComponent<EnemyAudioManagerBase>();
-            Sensor[] sensors = enemy.GetComponents<Sensor>();
+            Sensor[] sensors = EnemyContext.GetConfiguredSensors(enemy, archetype);
 
             var movement = new EnemyMovement(enemy.transform, agent, rb, enemy, enemy.UseRootMotion, linkTraverser);
             var navActions = new EnemyNavMeshActions(agent, enemy.transform, movement, linkTraverser);
@@ -510,8 +711,6 @@ namespace Failsafe.Enemies.Tests
                 animator,
                 enemyAnimator,
                 agent,
-                rb,
-                weapon,
                 movement,
                 navActions,
                 movePatterns,
@@ -523,18 +722,9 @@ namespace Failsafe.Enemies.Tests
                 sensors,
                 null,
                 enemy.StunWeakPoint,
-                enemy.Health,
                 archetype);
 
-            var graph = new EnemyGraphBuilder();
-            graph.RegisterForcedState(new DisabledState(animator, movement));
-            graph.RegisterForcedState(new StunnedState(enemyAnimator, movement, enemy.transform));
-            graph.RegisterForcedState(new EnemyDeathState(enemyAnimator, movement, animator, archetype));
-
-            foreach (EnemyModuleConfig module in archetype.GetOrderedModules())
-                module.Install(graph, context);
-
-            return graph.Build();
+            return EnemyGraphBuilder.BuildFor(context);
         }
 
         private T Track<T>(T obj) where T : UnityEngine.Object

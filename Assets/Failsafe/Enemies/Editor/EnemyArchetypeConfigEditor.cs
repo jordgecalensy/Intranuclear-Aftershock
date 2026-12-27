@@ -13,8 +13,6 @@ namespace Failsafe.Enemies.Editor
         private SerializedProperty _persistenceId;
         private SerializedProperty _enemyName;
         private SerializedProperty _maxHealth;
-        private SerializedProperty _acceleration;
-        private SerializedProperty _angularSpeed;
         private SerializedProperty _dummyPrefab;
         private SerializedProperty _modules;
 
@@ -23,8 +21,6 @@ namespace Failsafe.Enemies.Editor
             _persistenceId = serializedObject.FindProperty("_persistenceArchetypeId");
             _enemyName = serializedObject.FindProperty("_enemyName");
             _maxHealth = serializedObject.FindProperty("_maxHealth");
-            _acceleration = serializedObject.FindProperty("_acceleration");
-            _angularSpeed = serializedObject.FindProperty("_angularSpeed");
             _dummyPrefab = serializedObject.FindProperty("_dummyPrefab");
             _modules = serializedObject.FindProperty("_modules");
         }
@@ -39,8 +35,6 @@ namespace Failsafe.Enemies.Editor
                 EditorGUILayout.PropertyField(_persistenceId);
                 EditorGUILayout.PropertyField(_enemyName);
                 EditorGUILayout.PropertyField(_maxHealth);
-                EditorGUILayout.PropertyField(_acceleration);
-                EditorGUILayout.PropertyField(_angularSpeed);
                 EditorGUILayout.PropertyField(_dummyPrefab);
             }
 

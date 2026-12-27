@@ -12,6 +12,10 @@ public class DisabledState : BehaviorForcedState
     private float _normalAnimationSpeed;
 
     // Обновленный конструктор
+    public bool HeldByStasis { get; set; }
+    public override int Priority => HeldByStasis ? 80 : 60;
+    public override void RefreshDuration(float? duration) => ExtendUntil(_disableProgress, duration);
+
     public DisabledState(Animator animator, EnemyMovement movement)
     {
         _animator = animator;
@@ -48,7 +52,7 @@ public class DisabledState : BehaviorForcedState
         // Физику (isStopped = false) восстановит следующий стейт сам при вызове MoveTo
     }
 
-    private bool IsStateFinished() => StateDuration != null ? _disableProgress >= StateDuration : false;
+    private bool IsStateFinished() => !HeldByStasis && StateDuration.HasValue && _disableProgress >= StateDuration.Value;
 
     public override Transition DecideTransition()
     {

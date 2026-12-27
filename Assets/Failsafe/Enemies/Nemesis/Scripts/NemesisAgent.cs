@@ -20,7 +20,7 @@ namespace Failsafe.Enemies.Nemesis
         IFlashbangTarget,
         IEmpTarget,
         IDisableableAgent,
-        IStasisResponder,
+        IStasisLock,
         IDamageable,
         ICombatThreatSource
     {
@@ -91,7 +91,8 @@ namespace Failsafe.Enemies.Nemesis
                 BehaviorState current = _stateMachine.CurrentState;
                 return current == _ambushState ||
                        current == _chaseState ||
-                       current == _combatAttackState;
+                       current == _combatAttackState ||
+                       (_isHuntEncounter && current == _disabledState);
             }
         }
 
@@ -143,6 +144,10 @@ namespace Failsafe.Enemies.Nemesis
             if (config == null)
                 throw new ArgumentNullException(nameof(config));
 
+            if (_initialized && _config == config)
+                return;
+
+            _stateMachine?.Reset();
             _config = config;
             ResolveComponents();
 
@@ -227,6 +232,8 @@ namespace Failsafe.Enemies.Nemesis
             _visitActive = false;
             _isHuntEncounter = false;
             _huntRemainingSeconds = 0f;
+            _stateMachine?.Reset();
+            if (_disabledState != null) _disabledState.HeldByStasis = false;
             _movement?.Stop();
             EndAllHitboxes();
             _cloak?.ResetVisuals();
@@ -238,6 +245,7 @@ namespace Failsafe.Enemies.Nemesis
         public void ResetBurnoutForRunRestore()
         {
             _isBurnedOut = false;
+            _stateMachine?.Reset();
             if (_initialized)
                 BuildStateGraph();
         }
@@ -283,7 +291,21 @@ namespace Failsafe.Enemies.Nemesis
                 return false;
 
             float maxRange = Mathf.Max(_config.ImpaleRange, _config.SlashComboRange);
-            return GetHorizontalDistanceToPlayer() <= maxRange;
+            return GetHorizontalDistanceToPlayer() <= maxRange && HasClearStrikeLine();
+        }
+
+        internal Vector3 StrikeOrigin => transform.position + Vector3.up * 1.35f;
+
+        internal bool HasClearStrikeLine()
+        {
+            const float maxStrikeVerticalDelta = 2.2f;
+            Transform player = _gaze != null ? _gaze.PlayerTransform : null;
+            if (player == null || Mathf.Abs(player.position.y - transform.position.y) > maxStrikeVerticalDelta)
+                return false;
+
+            return NemesisCoverPeekSolver.IsSegmentClear(
+                StrikeOrigin, player.position + Vector3.up * 1.15f,
+                _config.ObstructionMask.value, transform, player);
         }
 
         internal void NotifyProvocationTriggered()
@@ -350,24 +372,13 @@ namespace Failsafe.Enemies.Nemesis
             _stateMachine.ForseChangeState<NemesisDisabledState>(duration);
         }
 
-        public void OnStasisStart()
+        public void SetStasisLock(bool held)
         {
-            if (!_initialized || !_visitActive || _isBurnedOut)
+            if (_disabledState == null || (held && (!_visitActive || _isBurnedOut)))
                 return;
 
-            _animator?.SetPaused(true);
-            _movement?.Stop();
-            EndAllHitboxes();
-        }
-
-        public void OnStasisEnd()
-        {
-            if (!_initialized)
-                return;
-
-            _animator?.SetPaused(false);
-            if (_stateMachine != null && _stateMachine.CurrentState == _disabledState)
-                _disabledState.ReleaseManualDisable();
+            _disabledState.HeldByStasis = held;
+            if (held) DisableAgent(0f);
         }
 
         public void TakeDamage(IDamage damage)

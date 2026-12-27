@@ -44,7 +44,6 @@ namespace Failsafe.Enemies.Nemesis
         [Min(0.1f)] public float StalkCloseSpeed = 0.74f;
         [Tooltip("Скорость скрытного сокращения дистанции и смены укрытия, когда Немезида вне поля зрения.")]
         [Min(0.5f)] public float OffscreenCatchUpSpeed = 4.5f;
-        [Min(3f)] public float OffscreenCatchUpDistance = 18f;
         [Tooltip("Уровень оптического камуфляжа во время слежки/выглядывания (0.84 = полупрозрачный силуэт Хищника).")]
         [Range(0.5f, 0.94f)] public float StalkCloakAmount = 0.84f;
         [Tooltip("Уровень камуфляжа при скрытной перебежке за кадром (0.97 = полностью невидим).")]
@@ -57,11 +56,16 @@ namespace Failsafe.Enemies.Nemesis
         [Min(1f)] public float HeadEyeHeight = 2.02f;
 
         [Header("Optional Anti-Ignore Intel Beacon")]
-        [Tooltip("Если включено: при долгом игнорировании Немезида сдаёт позицию игрока другим врагам через SignalManager.")]
+        [Tooltip("Если включено: при долгом игнорировании Немезида тихо передаёт координаты игрока ближайшим свободным роботам (без поднятия тревоги, пока они сами не увидят игрока).")]
         public bool EnableIntelBeacon = false;
         [Min(1f)] public float IntelScanDelaySeconds = 12f;
         [Min(1f)] public float IntelPingIntervalSeconds = 6f;
-        [Min(0.5f)] public float IntelPingNoiseStrength = 9f;
+        [Tooltip("Максимальная дистанция поиска свободных роботов для передачи координат (м).")]
+        [Min(5f)] public float IntelMaxRange = 45f;
+        [Tooltip("Сколько ближайших свободных роботов получают координаты игрока за один пинг.")]
+        [Min(1)] public int IntelMaxRecipients = 1;
+        [Tooltip("Проверять достижимость координат по NavMesh перед отправкой робота.")]
+        public bool IntelRequireNavMeshPath = true;
 
         [Header("Player Gaze, Evade Stealth & Fast Flash Escape")]
         [Tooltip("Максимальная дистанция, на которой взгляд игрока считается направленным на Немезиду.")]

@@ -39,8 +39,6 @@ namespace Failsafe.Enemies
 
             builder.RegisterComponent(_damageable);
             builder.RegisterInstance(_archetypeMetadata);
-            if (enemy.EnemyConfig != null)
-                builder.RegisterInstance(enemy.EnemyConfig);
 
             builder.Register<IHealth, PlayerHealth>(Lifetime.Singleton)
                 .AsSelf()

@@ -18,7 +18,6 @@ namespace Failsafe.Enemies.Nemesis.States
     {
         private const float ImpaleArcHalfAngleDeg = 42f;
         private const float SlashArcHalfAngleDeg = 70f;
-        private const float MaxStrikeVerticalDelta = 2.2f;
 
         private readonly NemesisStateContext _ctx;
         private readonly HashSet<object> _windowHitTargets = new HashSet<object>();
@@ -139,7 +138,7 @@ namespace Failsafe.Enemies.Nemesis.States
                 ? _ctx.Config.HuntChaseSpeed
                 : _ctx.Config.HuntChaseSpeed * Mathf.Clamp(_ctx.Config.AttackMoveSpeedMultiplier, 0.2f, 1.2f);
 
-            if (dist > stopDist)
+            if (dist > stopDist || !_ctx.Agent.HasClearStrikeLine())
             {
                 IsPursuingDuringAttack = true;
                 _repathCooldown -= dt;
@@ -217,8 +216,6 @@ namespace Failsafe.Enemies.Nemesis.States
                 return;
 
             Vector3 toPlayer = player.position - _ctx.Transform.position;
-            if (Mathf.Abs(toPlayer.y) > MaxStrikeVerticalDelta)
-                return;
 
             Vector3 flatToPlayer = new Vector3(toPlayer.x, 0f, toPlayer.z);
             float dist = flatToPlayer.magnitude;
@@ -234,9 +231,7 @@ namespace Failsafe.Enemies.Nemesis.States
                     return;
             }
 
-            Vector3 fromChest = _ctx.Transform.position + Vector3.up * 1.35f;
-            Vector3 toChest = player.position + Vector3.up * 1.15f;
-            if (!HasClearStrikeLine(fromChest, toChest, player))
+            if (!_ctx.Agent.HasClearStrikeLine())
                 return;
 
             Collider hitCollider = ResolvePlayerDamageCollider(player, out DamageTarget target);
@@ -249,7 +244,7 @@ namespace Failsafe.Enemies.Nemesis.States
             float damageAmount = _isSlashCombo ? _ctx.Config.SlashComboHitDamage : _ctx.Config.ImpaleDamage;
             EffectBundle effects = _isSlashCombo ? _ctx.Config.SlashHitEffects : _ctx.Config.ImpaleHitEffects;
             Vector3 direction = _ctx.Transform.forward;
-            Vector3 hitPoint = hitCollider.ClosestPoint(fromChest);
+            Vector3 hitPoint = hitCollider.ClosestPoint(_ctx.Agent.StrikeOrigin);
 
             var damage = new DamageInfo(
                 damageAmount,
@@ -269,32 +264,6 @@ namespace Failsafe.Enemies.Nemesis.States
                     _effectResolver.Service.Apply(effects, context);
                 }
             }
-        }
-
-        private bool HasClearStrikeLine(Vector3 from, Vector3 to, Transform playerRoot)
-        {
-            int mask = _ctx.Config.ObstructionMask.value;
-            if (mask == 0)
-                return true;
-
-            Vector3 delta = to - from;
-            float dist = delta.magnitude;
-            if (dist < 0.02f)
-                return true;
-
-            RaycastHit[] hits = Physics.RaycastAll(from, delta / dist, dist, mask, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < hits.Length; i++)
-            {
-                Transform hitTransform = hits[i].transform;
-                if (hitTransform == null)
-                    continue;
-                if (hitTransform.IsChildOf(_ctx.Transform) || hitTransform.IsChildOf(playerRoot))
-                    continue;
-
-                return false;
-            }
-
-            return true;
         }
 
         private static Collider ResolvePlayerDamageCollider(Transform playerRoot, out DamageTarget resolvedTarget)

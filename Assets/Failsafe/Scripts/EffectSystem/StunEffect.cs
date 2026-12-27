@@ -107,8 +107,8 @@ namespace Failsafe.Scripts.EffectSystem
 
             _duration = (Time.time - StarteAt) + reapplied._duration;
 
-            if (_disableEnemyState && _disableableAgent != null)
-                _disableableAgent.DisableAgent(reapplied._duration);
+            if (reapplied._disableEnemyState && reapplied._disableableAgent != null)
+                reapplied._disableableAgent.DisableAgent(reapplied._duration);
 
             if (_blockPlayerControls && _playerControlBlocker != null)
             {

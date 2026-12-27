@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Failsafe.Enemies.Modular;
 using Failsafe.Enemies.Nemesis;
 using Failsafe.Enemies.Nemesis.Editor;
 using Failsafe.Enemies.Nemesis.States;
@@ -29,6 +30,7 @@ namespace Failsafe.Enemies.Tests.Editor
         [TearDown]
         public void TearDown()
         {
+            EnemyIntelRelay.ClearForTests();
             for (int i = _createdObjects.Count - 1; i >= 0; i--)
             {
                 if (_createdObjects[i] != null)
@@ -602,6 +604,8 @@ namespace Failsafe.Enemies.Tests.Editor
 
             // Finish SlashCombo + cooldown -> returns to Chase
             rig.Agent.Animator.OnMeleeAttackFinished();
+            rig.PlayerRoot.transform.position = rig.Agent.transform.position + Vector3.forward * (rig.Config.ImpaleRange + 1f);
+            Physics.SyncTransforms();
             StepAgent(rig.Agent, rig.Config.AttackCooldown + 0.15f);
             Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisChaseState>());
 
@@ -671,6 +675,75 @@ namespace Failsafe.Enemies.Tests.Editor
 
             Assert.That(absorbed, Is.True);
             Assert.That(rig.Agent.IsBurnedOut, Is.False);
+            Assert.That(rig.Agent.IsVisitActive, Is.True);
+        }
+
+        [Test]
+        public void Hunt_DisableAndStasisExpireIndependentlyAndKeepBlockingSaves()
+        {
+            var rig = CreateTestRig();
+            Assert.That(rig.Director.ForceStartHuntAmbush(), Is.True);
+            rig.Agent.SetStasisLock(true);
+            StepAgent(rig.Agent, 0.3f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisDisabledState>());
+            Assert.That(rig.ThreatRegistry.HasActiveThreat(out _), Is.True);
+            rig.Agent.DisableAgent(1f);
+            rig.Agent.SetStasisLock(false);
+            StepAgent(rig.Agent, 0.5f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisDisabledState>());
+            StepAgent(rig.Agent, 0.6f);
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisAmbushState>());
+            rig.Agent.AbortVisitImmediate();
+            Assert.That(rig.Agent.CurrentState, Is.Null);
+            Assert.That(rig.ThreatRegistry.HasActiveThreat(out _), Is.False);
+        }
+
+        [Test]
+        public void Hunt_CannotStartStrikeAcrossFloorsOrThroughWall()
+        {
+            var rig = CreateTestRig();
+            rig.Config.ObstructionMask = 1 << 8;
+            Assert.That(rig.Director.ForceStartHuntAmbush(), Is.True);
+            var origin = rig.Agent.transform.position;
+            rig.PlayerRoot.transform.position = origin + Vector3.up * 4f;
+            Assert.That(rig.Agent.IsPlayerWithinAttackRange(), Is.False);
+            rig.PlayerRoot.transform.position = origin + Vector3.forward * 2f;
+            Physics.SyncTransforms();
+            Assert.That(rig.Agent.IsPlayerWithinAttackRange(), Is.True);
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            _createdObjects.Add(wall);
+            wall.layer = 8;
+            wall.transform.position = origin + Vector3.up * 1.25f + Vector3.forward;
+            Physics.SyncTransforms();
+            Assert.That(rig.Agent.IsPlayerWithinAttackRange(), Is.False);
+        }
+
+        [Test]
+        public void Director_CooldownsSurviveRestoreAndZonesCannotSkipHuntTimer()
+        {
+            var rig = CreateTestRig();
+            rig.Config.InitialLockoutSeconds = 0f;
+            var checkpoint = new RunCheckpointData();
+            checkpoint.EnsureInitialized();
+            checkpoint.nemesis.hasState = true;
+            checkpoint.nemesis.hasCooldownState = true;
+            checkpoint.nemesis.reconCooldownRemaining = 7f;
+            rig.Director.RestoreAsync(checkpoint, null).GetAwaiter().GetResult();
+            rig.Director.Tick(2f);
+            Assert.That(rig.Director.TryTriggerReconFromZone(Vector3.zero), Is.False);
+            rig.Director.Capture(checkpoint);
+            Assert.That(checkpoint.nemesis.reconCooldownRemaining, Is.EqualTo(5f));
+
+            checkpoint.nemesis.isHuntMode = true;
+            checkpoint.nemesis.huntReturnTimer = 8f;
+            rig.Director.RestoreAsync(checkpoint, null).GetAwaiter().GetResult();
+            rig.Director.Tick(6f);
+            rig.Director.Capture(checkpoint);
+            rig.Director.ResetRunState();
+            rig.Director.RestoreAsync(checkpoint, null).GetAwaiter().GetResult();
+            Assert.That(rig.Director.HuntReturnTimer, Is.EqualTo(2f));
+            Assert.That(rig.Director.TryTriggerReconFromZone(Vector3.zero), Is.False);
+            rig.Director.Tick(2.1f);
             Assert.That(rig.Agent.IsVisitActive, Is.True);
         }
 
@@ -917,6 +990,63 @@ namespace Failsafe.Enemies.Tests.Editor
                 Director = director,
                 ThreatRegistry = threatRegistry
             };
+        }
+
+        [Test]
+        public void StalkIntelBeacon_DispatchesPlayerCoordinatesViaUniversalIntelRelayToNearestReceiver()
+        {
+            var rig = CreateTestRig();
+            rig.Config.EnableIntelBeacon = true;
+            rig.Config.IntelScanDelaySeconds = 1.0f;
+            rig.Config.IntelPingIntervalSeconds = 2.0f;
+            rig.Config.IntelMaxRange = 45f;
+            rig.Config.IntelMaxRecipients = 1;
+            rig.Config.IntelRequireNavMeshPath = false;
+
+            var nearReceiver = new DummyIntelReceiver(new Vector3(8f, 0f, 0f), canAccept: true);
+            var farReceiver = new DummyIntelReceiver(new Vector3(25f, 0f, 0f), canAccept: true);
+            EnemyIntelRelay.Register(nearReceiver);
+            EnemyIntelRelay.Register(farReceiver);
+
+            Assert.That(rig.Director.ForceNextEncounter(), Is.True);
+            StepAgent(rig.Agent, 1.5f); // Finish NemesisAppearState -> NemesisStalkState
+            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisStalkState>());
+            var stalk = (NemesisStalkState)rig.Agent.CurrentState;
+
+            rig.PlayerRoot.transform.position = new Vector3(3f, 0f, 4f);
+            StepAgent(rig.Agent, 1.2f);
+
+            Assert.That(stalk.IntelPingsEmitted, Is.EqualTo(1));
+            Assert.That(stalk.LastIntelRecipientsCount, Is.EqualTo(1));
+            Assert.That(nearReceiver.ReceivedCount, Is.EqualTo(1));
+            Assert.That(nearReceiver.LastReceivedPosition, Is.EqualTo(new Vector3(3f, 0f, 4f)));
+            Assert.That(nearReceiver.LastSource, Is.SameAs(rig.Agent));
+            Assert.That(farReceiver.ReceivedCount, Is.EqualTo(0));
+        }
+
+        private sealed class DummyIntelReceiver : IEnemyIntelReceiver
+        {
+            public bool CanAcceptIntelOrder { get; set; }
+            public Vector3 IntelReceiverPosition { get; set; }
+            public NavMeshAgent IntelNavMeshAgent => null;
+            public int ReceivedCount { get; private set; }
+            public Vector3 LastReceivedPosition { get; private set; }
+            public object LastSource { get; private set; }
+
+            public DummyIntelReceiver(Vector3 pos, bool canAccept)
+            {
+                IntelReceiverPosition = pos;
+                CanAcceptIntelOrder = canAccept;
+            }
+
+            public bool TryReceiveIntelPosition(Vector3 worldPosition, object source = null)
+            {
+                if (!CanAcceptIntelOrder) return false;
+                ReceivedCount++;
+                LastReceivedPosition = worldPosition;
+                LastSource = source;
+                return true;
+            }
         }
 
         private sealed class TestRig

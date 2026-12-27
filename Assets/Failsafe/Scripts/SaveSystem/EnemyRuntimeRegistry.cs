@@ -21,7 +21,6 @@ namespace Failsafe.Scripts.SaveSystem
         public string ArchetypeId { get; }
         public Enemy Enemy { get; }
         public IEnemyArchetypeMetadata ArchetypeMetadata { get; }
-        public Enemy_ScriptableObject EnemyConfig => Enemy != null ? Enemy.EnemyConfig : null;
         public EnemyRuntimeSource Source { get; }
         public bool HasObservedDeath => _deathState != null;
 

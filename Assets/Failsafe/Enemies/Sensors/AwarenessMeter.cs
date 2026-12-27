@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Failsafe.Enemies.Modular;
 using UnityEngine;
 
@@ -50,7 +49,6 @@ namespace Failsafe.Enemies.Sensors
         
         [Range(0, 100)] private float _alertness;
 
-        private readonly Enemy_ScriptableObject _enemyConfig;
         private float _decayDelayTimer;
 
         private bool _hasEverChased = false;
@@ -76,16 +74,9 @@ namespace Failsafe.Enemies.Sensors
             }
         }
         
-        public AwarenessMeter(Sensor[] sensors, Enemy_ScriptableObject enemyConfig)
-        {
-            _sensors = sensors ?? Array.Empty<Sensor>();
-            _enemyConfig = enemyConfig;
-        }
-
         public AwarenessMeter(Sensor[] sensors, AwarenessSettings settings)
         {
             _sensors = sensors ?? Array.Empty<Sensor>();
-            _enemyConfig = null;
             _fillSpeed = settings.FillSpeed;
             _decaySpeed = settings.DecaySpeed;
             _decayDelay = settings.DecayDelay;
@@ -98,20 +89,6 @@ namespace Failsafe.Enemies.Sensors
         {
             if (applyForAlertMode != null && !_sensorModeAppliers.Contains(applyForAlertMode))
                 _sensorModeAppliers.Add(applyForAlertMode);
-        }
-
-        public void Initialize()
-        {
-            if (_enemyConfig == null)
-                return;
-
-            _fillSpeed = _enemyConfig.FillSpeed;
-            _decaySpeed = _enemyConfig.DecaySpeed;
-            _decayDelay = _enemyConfig.DecayDelay;
-
-            _alertThreshold = _enemyConfig.AlertThreshold;
-            _chaseThreshold = _enemyConfig.ChaseThreshold;
-            _chaseExitThreshold = _enemyConfig.ChaseExitThreshold;
         }
 
         public void Tick() => Update();
@@ -171,10 +148,8 @@ namespace Failsafe.Enemies.Sensors
                 _hasLostPlayer = false; // сбрасываем флаг "игрок потерян"
             }
             float maxSignal = 0f;
-            if (_sensors.Any())
-            {
-                maxSignal = _sensors.Max(s => s.SignalStrength);
-            }
+            for (int i = 0; i < _sensors.Length; i++)
+                maxSignal = Mathf.Max(maxSignal, _sensors[i].SignalStrength);
 
             if (maxSignal > 0f)
             {
@@ -195,63 +170,14 @@ namespace Failsafe.Enemies.Sensors
             if (_hasEverChased)
                 _alertness = Mathf.Max(_alertness, _alertThreshold);
         }
-        private void SetVisionSensorParams(float distance, float angle, float focusTime)
+
+        public void ApplyCalmSensorParams() => ApplySensorMode(false);
+        public void ApplyAlertSensorParams() => ApplySensorMode(true);
+
+        private void ApplySensorMode(bool alert)
         {
-            foreach (var sensor in _sensors)
-            {
-                if (sensor is VisualSensor visualSensor)
-                {
-                    visualSensor.SetDistance(distance);
-                    visualSensor.SetAngle(angle);
-                    visualSensor.SetFocusingTime(focusTime);
-                }
-            }
-        }
-
-        private void SetHearingSensorParams(float distance, float minSignal, float maxSignal, float focusTime)
-        {
-            foreach (var sensor in _sensors)
-            {
-                if (sensor is NoiseSensor noiseSensor)
-                {
-                    noiseSensor.SetDistance(distance);
-                    noiseSensor.SetMinMaxStrength(minSignal, maxSignal);
-                    noiseSensor.SetFocusingTime(focusTime);
-                }
-            }
-        }
-        
-        public void ApplyCalmSensorParams()
-        {
-            if (_sensorModeAppliers.Count > 0)
-            {
-                for (int i = 0; i < _sensorModeAppliers.Count; i++)
-                    _sensorModeAppliers[i](false);
-                return;
-            }
-
-            if (_enemyConfig == null)
-                return;
-
-            SetVisionSensorParams(_enemyConfig.OriginDistanceSight, _enemyConfig.OrginAngleViev, _enemyConfig.VisualFocusTime);
-            SetHearingSensorParams(_enemyConfig.OriginDistanceHearing, _enemyConfig.MinSoundStr, _enemyConfig.MaxSoundStr, _enemyConfig.HearFocusTime);
-        }
-
-        public void ApplyAlertSensorParams()
-        {
-            if (_sensorModeAppliers.Count > 0)
-            {
-                for (int i = 0; i < _sensorModeAppliers.Count; i++)
-                    _sensorModeAppliers[i](true);
-                return;
-            }
-
-            if (_enemyConfig == null)
-                return;
-
-            SetVisionSensorParams(_enemyConfig.AlertDistanceSight, _enemyConfig.AlertAngleViev, _enemyConfig.AlertVisualFocusTime);
-            SetHearingSensorParams(_enemyConfig.AlertDistanceHearing, _enemyConfig.AlertMinSoundStr, _enemyConfig.MaxSoundStr, _enemyConfig.AlertHearFocusTime);
+            for (int i = 0; i < _sensorModeAppliers.Count; i++)
+                _sensorModeAppliers[i](alert);
         }
     }
-    
 }

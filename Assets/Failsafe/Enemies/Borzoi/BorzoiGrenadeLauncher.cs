@@ -1,4 +1,5 @@
 using System;
+using Failsafe.Enemies.Modular;
 using Failsafe.Scripts.Damage;
 using Failsafe.Scripts.EffectSystem;
 using UnityEngine;
@@ -16,16 +17,16 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
     [SerializeField] private ThrowGrenadeData _throwData;
     [SerializeField] private Transform _launchPoint;
     [SerializeField] private WeakPoint _beltWeakPoint;
-    [SerializeField, Min(1)] private int _grenadesPerBelt = 3;
-    [SerializeField, Min(0)] private int _flashGrenadesPerBelt = 1;
-    [SerializeField, Min(0f)] private float _minRange = 8f;
-    [SerializeField, Min(0f)] private float _maxRange = 13f;
-    [SerializeField, Min(0f)] private float _throwCooldown = 1.4f;
-    [SerializeField, Min(0.1f)] private float _flightTime = 0.85f;
-    [SerializeField, Min(0.1f)] private float _retreatSpeed = 3.5f;
-    [SerializeField] private EffectBundle _defensiveMeleeEffects;
-    [SerializeField, Min(1f)] private float _spentMeleeDamageMultiplier = 1.6f;
-    [SerializeField, Range(0.1f, 1f)] private float _spentMeleeCooldownMultiplier = 0.65f;
+    private int _grenadesPerBelt;
+    private int _flashGrenadesPerBelt;
+    private float _minRange;
+    private float _maxRange;
+    private float _throwCooldown;
+    private float _flightTime;
+    private float _retreatSpeed;
+    private EffectBundle _defensiveMeleeEffects;
+    private float _spentMeleeDamageMultiplier;
+    private float _spentMeleeCooldownMultiplier;
 
     private int _remainingGrenades;
     private bool _hasReloaded;
@@ -38,6 +39,8 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
     public bool NeedsReload => _remainingGrenades == 0 && !_hasReloaded;
     public bool IsDepleted => _remainingGrenades == 0 && _hasReloaded;
     public bool HasGrenades => IsReady && _remainingGrenades > 0;
+    public float MinRange => _minRange;
+    public float MaxRange => _maxRange;
     public float PreferredRange => Mathf.Lerp(_minRange, _maxRange, 0.3f);
     public float RetreatSpeed => _retreatSpeed;
     public float ThrowCooldown => _throwCooldown;
@@ -54,35 +57,24 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
     [Inject]
     public void Construct(IEffectApplicationService effects) => _effects = effects;
 
-    public void ApplyBalanceSettings(
-        int grenadesPerBelt,
-        int flashGrenadesPerBelt,
-        float minRange,
-        float maxRange,
-        float throwCooldown,
-        float flightTime,
-        float retreatSpeed,
-        EffectBundle defensiveMeleeEffects,
-        float spentMeleeDamageMultiplier,
-        float spentMeleeCooldownMultiplier)
+    public void ApplyBalanceSettings(GrenadeLauncherModuleConfig settings)
     {
-        _grenadesPerBelt = Mathf.Max(1, grenadesPerBelt);
-        _flashGrenadesPerBelt = Mathf.Max(0, flashGrenadesPerBelt);
-        _minRange = Mathf.Max(0f, minRange);
-        _maxRange = Mathf.Max(_minRange, maxRange);
-        _throwCooldown = Mathf.Max(0f, throwCooldown);
-        _flightTime = Mathf.Max(0.1f, flightTime);
-        _retreatSpeed = Mathf.Max(0.1f, retreatSpeed);
-        _defensiveMeleeEffects = defensiveMeleeEffects;
-        _spentMeleeDamageMultiplier = Mathf.Max(1f, spentMeleeDamageMultiplier);
-        _spentMeleeCooldownMultiplier = Mathf.Clamp(spentMeleeCooldownMultiplier, 0.1f, 1f);
+        _grenadesPerBelt = Mathf.Max(1, settings.GrenadesPerBelt);
+        _flashGrenadesPerBelt = Mathf.Max(0, settings.FlashGrenadesPerBelt);
+        _minRange = Mathf.Max(0f, settings.MinRange);
+        _maxRange = Mathf.Max(_minRange, settings.MaxRange);
+        _throwCooldown = Mathf.Max(0f, settings.ThrowCooldown);
+        _flightTime = Mathf.Max(0.1f, settings.FlightTime);
+        _retreatSpeed = Mathf.Max(0.1f, settings.RetreatSpeed);
+        _defensiveMeleeEffects = settings.DefensiveMeleeEffects;
+        _spentMeleeDamageMultiplier = Mathf.Max(1f, settings.SpentMeleeDamageMultiplier);
+        _spentMeleeCooldownMultiplier = Mathf.Clamp(settings.SpentMeleeCooldownMultiplier, 0.1f, 1f);
         _remainingGrenades = BeltSize;
         _hasReloaded = false;
     }
 
     private void Awake()
     {
-        _remainingGrenades = BeltSize;
         _ownerColliders = GetComponentsInChildren<Collider>();
         if (_beltWeakPoint != null)
             _beltWeakPoint.ThresholdReached += DetonateBelt;
@@ -110,19 +102,25 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
     public bool IsTooClose(Vector3 target) =>
         (target - transform.position).sqrMagnitude < _minRange * _minRange;
 
+    public bool IsWithinMaxRange(Vector3 target) =>
+        (target - transform.position).sqrMagnitude <= _maxRange * _maxRange;
+
     public bool IsInRange(Vector3 target)
     {
         float distanceSquared = (target - transform.position).sqrMagnitude;
         return distanceSquared >= _minRange * _minRange && distanceSquared <= _maxRange * _maxRange;
     }
 
-    public bool CanPlanThrow(Vector3 target) => TryPlanThrow(target, out _, out _);
+    public bool CanPlanThrow(Vector3 target) => TryPlanThrow(target, allowBelowMinRange: false, out _, out _);
 
-    private bool TryPlanThrow(Vector3 target, out BaseGrеnadeObject prefab, out Vector3 velocity)
+    public bool CanPlanThrowWhileKiting(Vector3 target) => TryPlanThrow(target, allowBelowMinRange: true, out _, out _);
+
+    private bool TryPlanThrow(Vector3 target, bool allowBelowMinRange, out BaseGrеnadeObject prefab, out Vector3 velocity)
     {
         prefab = _grenadePrefab;
         velocity = default;
-        if (!HasGrenades || !IsInRange(target))
+        bool inAllowedRange = allowBelowMinRange ? IsWithinMaxRange(target) : IsInRange(target);
+        if (!HasGrenades || !inAllowedRange)
             return false;
 
         int flashCount = Mathf.Clamp(_flashGrenadesPerBelt, 0, BeltSize - 1);
@@ -135,9 +133,13 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
             flightTime, transform, isFlash, out velocity);
     }
 
-    public bool TryThrow(Vector3 target)
+    public bool TryThrow(Vector3 target) => TryThrowInternal(target, allowBelowMinRange: false);
+
+    public bool TryThrowWhileKiting(Vector3 target) => TryThrowInternal(target, allowBelowMinRange: true);
+
+    private bool TryThrowInternal(Vector3 target, bool allowBelowMinRange)
     {
-        if (!TryPlanThrow(target, out var prefab, out Vector3 velocity))
+        if (!TryPlanThrow(target, allowBelowMinRange, out var prefab, out Vector3 velocity))
             return false;
 
         Vector3 origin = _launchPoint.position;

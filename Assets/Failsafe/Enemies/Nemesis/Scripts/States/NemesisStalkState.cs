@@ -1,3 +1,4 @@
+using Failsafe.Enemies.Modular;
 using UnityEngine;
 
 namespace Failsafe.Enemies.Nemesis.States
@@ -24,6 +25,8 @@ namespace Failsafe.Enemies.Nemesis.States
         private float _intelElapsed;
         private float _nextIntelPingAt;
         private float _repathCooldown;
+        private float _coverRetry;
+        private UnityEngine.AI.NavMeshPath _coverPath;
         private float _peekTimer;
         private float _sightCheckTimer;
         private float _relocateStuckTimer;
@@ -34,6 +37,7 @@ namespace Failsafe.Enemies.Nemesis.States
 
         public bool IsVisitExpired { get; private set; }
         public int IntelPingsEmitted { get; private set; }
+        public int LastIntelRecipientsCount { get; private set; }
         public StalkSubMode SubMode => _subMode;
         public bool IsPeekingFromCover => _subMode == StalkSubMode.Peeking && _currentSpot.IsValid && _currentSpot.IsBehindCover;
         public bool HasClearHeadSight { get; private set; }
@@ -63,6 +67,7 @@ namespace Failsafe.Enemies.Nemesis.States
             _subMode = StalkSubMode.Relocating;
             IsVisitExpired = false;
             IntelPingsEmitted = 0;
+            LastIntelRecipientsCount = 0;
             HasClearHeadSight = true;
 
             _ctx.Gaze?.ResetGaze();
@@ -123,7 +128,8 @@ namespace Failsafe.Enemies.Nemesis.States
         {
             _ctx.HeadLook?.SetPeekLean(0f);
 
-            if (!_currentSpot.IsValid)
+            _coverRetry -= dt;
+            if (!_currentSpot.IsValid && _coverRetry <= 0f)
                 AcquireNextCoverSpot();
 
             if (!_currentSpot.IsValid)
@@ -299,6 +305,8 @@ namespace Failsafe.Enemies.Nemesis.States
                     if (!UnityEngine.AI.NavMesh.SamplePosition(candidate, out UnityEngine.AI.NavMeshHit hit, 0.6f, UnityEngine.AI.NavMesh.AllAreas))
                         continue;
                     candidate = hit.position;
+                    if (!NemesisCoverPeekSolver.HasCompletePath(_ctx.Transform.position, candidate, _coverPath))
+                        continue;
                 }
 
                 if (HorizontalDistance(candidate, player.position) < _ctx.Config.CoverMinPlayerDistance)
@@ -335,7 +343,9 @@ namespace Failsafe.Enemies.Nemesis.States
                 ? _ctx.Gaze.PlayerCamera.transform.position
                 : player.position + Vector3.up * 1.65f;
 
+            _coverRetry = 0.2f;
             bool useNavMesh = _ctx.Agent.HasActiveNavMesh;
+            if (useNavMesh) _coverPath ??= new UnityEngine.AI.NavMeshPath();
             if (NemesisCoverPeekSolver.TryFindCoverPeekSpot(
                 _ctx.Transform.position,
                 player.position,
@@ -346,7 +356,7 @@ namespace Failsafe.Enemies.Nemesis.States
                 player,
                 useNavMesh,
                 _previousSpotPos,
-                out CoverPeekSpot spot))
+                out CoverPeekSpot spot, useNavMesh ? _coverPath : null))
             {
                 _currentSpot = spot;
             }
@@ -374,14 +384,12 @@ namespace Failsafe.Enemies.Nemesis.States
 
             _nextIntelPingAt += Mathf.Max(1f, _ctx.Config.IntelPingIntervalSeconds);
             IntelPingsEmitted++;
-
-            if (SignalManager.Instance != null && SignalManager.Instance.PlayerNoiseChanel != null)
-            {
-                SignalManager.Instance.PlayerNoiseChanel.Add(
-                    playerPos,
-                    _ctx.Config.IntelPingNoiseStrength,
-                    3f);
-            }
+            LastIntelRecipientsCount = EnemyIntelRelay.DispatchPlayerPosition(
+                playerPos,
+                _ctx.Config.IntelMaxRange,
+                _ctx.Config.IntelMaxRecipients,
+                _ctx.Config.IntelRequireNavMeshPath,
+                source: _ctx.Agent);
         }
     }
 }

@@ -81,7 +81,12 @@ public class Stasisable : MonoBehaviour
         _restoreVelocityOnExit = _restoreVelocityOnExit || restoreVelocityOnExit;
 
         if (_disableEnemyState && _disableableAgent != null)
-            _disableableAgent.DisableAgent(duration);
+        {
+            if (_disableableAgent is IStasisLock agent)
+                agent.SetStasisLock(true);
+            else
+                _disableableAgent.DisableAgent(duration);
+        }
 
         if (_isInStasis)
             return;
@@ -376,6 +381,9 @@ public class Stasisable : MonoBehaviour
 
     private void NotifyStasisRespondersEnd()
     {
+        if (_disableEnemyState && _disableableAgent is IStasisLock agent)
+            agent.SetStasisLock(false);
+
         if (_stasisResponders == null)
             return;
 

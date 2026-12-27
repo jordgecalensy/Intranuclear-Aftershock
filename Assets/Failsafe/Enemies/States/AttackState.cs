@@ -30,9 +30,7 @@ public class AttackState : BehaviorState
 {
     private enum Phase { Delay, Attack, Cooldown } 
     
-    private readonly Sensor[] _sensors;
     private readonly Transform _transform;
-    private readonly Enemy_ScriptableObject _enemyConfig;
     private readonly RangedAttackSettings _settings;
     private readonly EnemyMovement _movement;
     private readonly EnemyAnimator _enemyAnimator;
@@ -45,41 +43,19 @@ public class AttackState : BehaviorState
     private float _distanceToPlayer;
     private bool _wasReloading;
 
-    private float AttackRangeMax => _enemyConfig != null ? _enemyConfig.AttackRangeMax : _settings.AttackRangeMax;
-    private float AttackDelay => _enemyConfig != null ? _enemyConfig.AttackDelay : _settings.AttackDelay;
-    private float AttackDuration => _enemyConfig != null ? _enemyConfig.AttackDuration : _settings.AttackDuration;
-    private float AttackCooldown => _enemyConfig != null ? _enemyConfig.AttackCooldown : _settings.AttackCooldown;
-    private bool RequireVision => _enemyConfig != null || _settings.RequireVision;
-
-    public AttackState(Sensor[] sensors, Transform currentTransform, EnemyMovement movement,
-        EnemyAnimator enemyAnimator, Enemy_ScriptableObject enemyConfig)
-        : this(
-            sensors,
-            null,
-            currentTransform,
-            movement,
-            enemyAnimator,
-            enemyConfig != null
-                ? new RangedAttackSettings(
-                    enemyConfig.AttackRangeMax,
-                    enemyConfig.AttackDelay,
-                    enemyConfig.AttackDuration,
-                    enemyConfig.AttackCooldown,
-                    requireVision: true)
-                : new RangedAttackSettings(15f, 1f, 5f, 4f, requireVision: true))
-    {
-        _enemyConfig = enemyConfig;
-    }
+    private float AttackRangeMax => _settings.AttackRangeMax;
+    private float AttackDelay => _settings.AttackDelay;
+    private float AttackDuration => _settings.AttackDuration;
+    private float AttackCooldown => _settings.AttackCooldown;
+    private bool RequireVision => _settings.RequireVision;
 
     public AttackState(
-        Sensor[] sensors,
         TargetTracker targetTracker,
         Transform currentTransform,
         EnemyMovement movement,
         EnemyAnimator enemyAnimator,
         RangedAttackSettings settings)
     {
-        _sensors = sensors;
         _targetTracker = targetTracker;
         _transform = currentTransform;
         _movement = movement;
@@ -219,35 +195,16 @@ public class AttackState : BehaviorState
 
     private void UpdateTargetFromSensors()
     {
-        if (_targetTracker != null)
+        _targetTracker.Refresh();
+        if (_targetTracker.TryGetAttackTarget(RequireVision, out _, out Vector3 aimPos, out _))
         {
-            _targetTracker.Refresh();
-            if (_targetTracker.TryGetAttackTarget(RequireVision, out _, out Vector3 aimPos, out _))
-            {
-                _targetAimPosition = aimPos;
-                _distanceToPlayer = Vector3.Distance(_transform.position, aimPos);
-                return;
-            }
-
-            ResetTargetLock();
-            _distanceToPlayer = float.PositiveInfinity;
+            _targetAimPosition = aimPos;
+            _distanceToPlayer = Vector3.Distance(_transform.position, aimPos);
             return;
         }
 
-        VisualSensor visual = null;
-        for (int i = 0; i < _sensors.Length; i++)
-        {
-            if (_sensors[i] is VisualSensor v && v.IsActivated()) { visual = v; break; }
-        }
-
-        if (visual == null) { ResetTargetLock(); _distanceToPlayer = float.PositiveInfinity; return; }
-
-        Transform targetPoint = visual.GetBestVisiblePointWithChestOverride();
-
-        if (targetPoint == null) { ResetTargetLock(); _distanceToPlayer = float.PositiveInfinity; return; }
-        
-        _targetAimPosition = targetPoint.position;
-        _distanceToPlayer = Vector3.Distance(_transform.position, targetPoint.position);
+        ResetTargetLock();
+        _distanceToPlayer = float.PositiveInfinity;
     }
 
     private void ResetTargetLock()

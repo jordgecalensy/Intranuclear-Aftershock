@@ -235,7 +235,13 @@ public class EnemyAnimator : MonoBehaviour
     
     public void IsInStun(bool state) => _animator.SetBool("isInStun", state);
     
-    public void TryDeath() => _animator.SetTrigger("Die");
+    public void TryDeath()
+    {
+        StopAttacking();
+        if (_meleeLayerIndex > 0)
+            _animator.SetLayerWeight(_meleeLayerIndex, 0f);
+        _animator.SetTrigger("Die");
+    }
     
     public void Jump() => _animator.SetTrigger("Jump");
     

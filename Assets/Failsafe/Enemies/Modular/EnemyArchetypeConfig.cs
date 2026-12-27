@@ -19,10 +19,8 @@ namespace Failsafe.Enemies.Modular
 
         [SerializeField] private string _enemyName;
 
-        [Header("Core Stats & Locomotion")]
+        [Header("Core Stats")]
         [SerializeField, Min(1f)] private float _maxHealth = 100f;
-        [SerializeField, Min(0f)] private float _acceleration = 120f;
-        [SerializeField, Min(0)] private int _angularSpeed = 120;
 
         [Header("Death")]
         [SerializeField] private GameObject _dummyPrefab;
@@ -33,8 +31,6 @@ namespace Failsafe.Enemies.Modular
         public string PersistenceArchetypeId => _persistenceArchetypeId;
         public string EnemyName => _enemyName;
         public float MaxHealth => _maxHealth;
-        public float Acceleration => _acceleration;
-        public int AngularSpeed => _angularSpeed;
         public GameObject DummyPrefab => _dummyPrefab;
         public string ConfigName => name;
         public IReadOnlyList<EnemyModuleConfig> Modules => _modules;
@@ -57,15 +53,11 @@ namespace Failsafe.Enemies.Modular
             string persistenceArchetypeId,
             string enemyName,
             float maxHealth,
-            float acceleration,
-            int angularSpeed,
             GameObject dummyPrefab)
         {
             _persistenceArchetypeId = persistenceArchetypeId;
             _enemyName = enemyName;
             _maxHealth = maxHealth;
-            _acceleration = acceleration;
-            _angularSpeed = angularSpeed;
             _dummyPrefab = dummyPrefab;
         }
 
@@ -135,6 +127,23 @@ namespace Failsafe.Enemies.Modular
                 module.Validate(this, prefabRoot, issues);
             }
 
+            bool chase = HasModule<ChaseModuleConfig>();
+            bool patrol = HasModule<PatrolSearchModuleConfig>();
+            bool grenades = HasModule<GrenadeLauncherModuleConfig>();
+            var melee = GetModule<MeleeAttackModuleConfig>();
+            var ranged = GetModule<RangedAttackModuleConfig>();
+            var charge = GetModule<ChargeModuleConfig>();
+            if (!patrol && !chase)
+                issues.Add("Modules: Add PatrolSearch or Chase to leave the default state.");
+            if (!chase && (melee != null || ranged != null || grenades))
+                issues.Add("Attacks require ChaseModuleConfig.");
+            if (chase && !HasModule<AwarenessModuleConfig>())
+                issues.Add("Chase requires AwarenessModuleConfig.");
+            if (patrol && HasModule<AwarenessModuleConfig>() && !chase)
+                issues.Add("Patrol alert requires ChaseModuleConfig to leave the alert state.");
+            if (!HasModule<VisionSensorModuleConfig>() && (grenades || melee?.RequireVision == true ||
+                ranged?.RequireVision == true || (charge != null && charge.EnableCharge && charge.RequireVision)))
+                issues.Add("Attacks with RequireVision and grenade launchers require VisionSensorModuleConfig.");
             return issues;
         }
     }

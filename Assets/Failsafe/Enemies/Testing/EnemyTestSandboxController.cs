@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Failsafe.Enemies.Modular;
 using Failsafe.Enemies.Nemesis;
 using Failsafe.Enemies.Nemesis.States;
 using Failsafe.GameSceneServices;
@@ -21,7 +22,7 @@ namespace Failsafe.Enemies.Testing
 {
     /// <summary>
     /// In-game QA Sandbox & AI Debug Menu for rapid verification of all standard enemies
-    /// (Mastiff, Borzoi, Walker, Spider — in Modular or Legacy mode) and Nemesis (CSM-9X).
+    /// (Mastiff, Borzoi, Walker, Spider —) and Nemesis (CSM-9X).
     /// Hotkeys: F1 = Toggle Menu | F2 = World Labels | F3 = Free Cam | G = God Mode | T = Slow-Mo (0.35x)
     /// </summary>
     public sealed class EnemyTestSandboxController : MonoBehaviour
@@ -66,7 +67,6 @@ namespace Failsafe.Enemies.Testing
         private float _freeCamPitch;
         private GameObject _freeCamGo;
         private Camera _freeCam;
-        private bool _spawnUsingLegacyMode;
         private Enemy _selectedEnemy;
         private Vector2 _scrollPos;
         private float _savedTimeScale = 1f;
@@ -303,19 +303,6 @@ namespace Failsafe.Enemies.Testing
 
         private void DrawSpawnTab()
         {
-            GUILayout.Label("Spawn Mode (A/B Comparison)", _headerStyle);
-            GUILayout.BeginHorizontal();
-            Color prev = GUI.backgroundColor;
-            GUI.backgroundColor = !_spawnUsingLegacyMode ? new Color(0.2f, 0.7f, 0.35f) : prev;
-            if (GUILayout.Button("Modular Archetype"))
-                _spawnUsingLegacyMode = false;
-            GUI.backgroundColor = _spawnUsingLegacyMode ? new Color(0.85f, 0.55f, 0.15f) : prev;
-            if (GUILayout.Button("Legacy Fallback"))
-                _spawnUsingLegacyMode = true;
-            GUI.backgroundColor = prev;
-            GUILayout.EndHorizontal();
-
-            GUILayout.Space(8f);
             GUILayout.Label("Spawn Standard Enemies (in front of player)", _headerStyle);
 
             GUILayout.BeginHorizontal();
@@ -360,10 +347,9 @@ namespace Failsafe.Enemies.Testing
                     continue;
 
                 bool isSelected = ReferenceEquals(enemy, _selectedEnemy);
-                string modeTag = enemy.IsUsingModularConfig ? "MOD" : "LEG";
                 string hpStr = enemy.Health != null ? $"{enemy.Health.CurrentHealth:0}/{enemy.Health.MaxHealth:0}" : "?";
                 string senses = $"{(enemy.DebugCanSeePlayer ? "EYE" : "---")}/{(enemy.DebugCanHearPlayer ? "EAR" : "---")}";
-                string rowText = $"{(isSelected ? "> " : "")}{enemy.name} [{modeTag}] | {ShortStateName(enemy.CurrentState)} | A:{enemy.DebugAlertness:0} | HP:{hpStr} | {senses}";
+                string rowText = $"{(isSelected ? "> " : "")}{enemy.name} | {ShortStateName(enemy.CurrentState)} | A:{enemy.DebugAlertness:0} | HP:{hpStr} | {senses}";
 
                 Color rowPrev = GUI.backgroundColor;
                 if (isSelected)
@@ -392,7 +378,7 @@ namespace Failsafe.Enemies.Testing
             }
 
             Enemy e = _selectedEnemy;
-            GUILayout.Label($"Target: {e.name}  [{(e.IsUsingModularConfig ? "MODULAR" : "LEGACY")}]", _headerStyle);
+            GUILayout.Label($"Target: {e.name}", _headerStyle);
 
             float dist = _playerView != null ? Vector3.Distance(GetPlayerPosition(), e.transform.position) : 0f;
             string hpStr = e.Health != null ? $"{e.Health.CurrentHealth:0.0} / {e.Health.MaxHealth:0.0} (Dead={e.Health.IsDead})" : "n/a";
@@ -425,6 +411,17 @@ namespace Failsafe.Enemies.Testing
                 EmitNoise(GetPlayerPosition(), 16f);
             if (GUILayout.Button("Noise at Crosshair"))
                 EmitNoiseAtCrosshair(16f);
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Silent Intel -> Selected (Player Pos)"))
+            {
+                Vector3 playerPos = GetPlayerPosition();
+                bool ok = EnemyIntelRelay.DispatchToSpecific(e, playerPos, this);
+                Log(ok
+                    ? $"{e.name}: Received silent intel at {playerPos:F1} (Alertness={e.DebugAlertness:0}%)"
+                    : $"{e.name}: Busy/Disabled or AcceptIntelOrders=false (ignored intel).");
+            }
             GUILayout.EndHorizontal();
 
             GUILayout.Space(8f);
@@ -518,7 +515,7 @@ namespace Failsafe.Enemies.Testing
                 if (agent.CurrentState is NemesisStalkState stalk)
                 {
                     string leanLabel = stalk.ActivePeekLeanSide < -0.1f ? "LEFT" : (stalk.ActivePeekLeanSide > 0.1f ? "RIGHT" : "CENTER");
-                    GUILayout.Label($"Stalk: {stalk.SubMode} | Cover={stalk.IsPeekingFromCover} | Lean={leanLabel} | HeadLoS={stalk.HasClearHeadSight}", _smallLabelStyle);
+                    GUILayout.Label($"Stalk: {stalk.SubMode} | Cover={stalk.IsPeekingFromCover} | Lean={leanLabel} | HeadLoS={stalk.HasClearHeadSight} | IntelPings={stalk.IntelPingsEmitted} (Last={stalk.LastIntelRecipientsCount})", _smallLabelStyle);
                 }
             }
             else
@@ -667,6 +664,27 @@ namespace Failsafe.Enemies.Testing
             GUILayout.EndHorizontal();
 
             GUILayout.Space(8f);
+            GUILayout.Label("Universal Silent Intel Relay (No Alarm Until Seen)", _headerStyle);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Dispatch Intel Ping (Nearest)", GUILayout.Height(26f)))
+            {
+                Vector3 pos = GetPlayerPosition();
+                int count = EnemyIntelRelay.DispatchPlayerPosition(pos, 45f, 1, requireNavMeshPath: true, source: this);
+                Log(count > 0
+                    ? $"Intel Relay: Sent player pos {pos:F1} to {count} nearest robot (silent, no alarm)."
+                    : "Intel Relay: No free reachable robot found within 45m.");
+            }
+            if (GUILayout.Button("Intel Ping at Crosshair", GUILayout.Height(26f)))
+            {
+                Vector3 pos = GetCrosshairWorldPoint(18f);
+                int count = EnemyIntelRelay.DispatchPlayerPosition(pos, 45f, 1, requireNavMeshPath: true, source: this);
+                Log(count > 0
+                    ? $"Intel Relay: Sent crosshair pos {pos:F1} to {count} nearest robot (silent, no alarm)."
+                    : "Intel Relay: No free reachable robot found within 45m.");
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(8f);
             GUILayout.Label("Quick Player Teleports", _headerStyle);
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Arena Entrance"))
@@ -775,9 +793,8 @@ namespace Failsafe.Enemies.Testing
                     continue;
 
                 Vector3 worldPos = e.transform.position + Vector3.up * 2.4f;
-                string mode = e.IsUsingModularConfig ? "MOD" : "LEG";
                 string hp = e.Health != null ? $"{e.Health.CurrentHealth:0}/{e.Health.MaxHealth:0}" : "?";
-                string text = $"{e.name} [{mode}]\n{ShortStateName(e.CurrentState)} | A:{e.DebugAlertness:0}% | HP:{hp}";
+                string text = $"{e.name}\n{ShortStateName(e.CurrentState)} | A:{e.DebugAlertness:0}% | HP:{hp}";
                 DrawScreenTag(cam, worldPos, text, ReferenceEquals(e, _selectedEnemy) ? Color.cyan : Color.white);
             }
 
@@ -835,8 +852,6 @@ namespace Failsafe.Enemies.Testing
             Enemy enemy = instance.GetComponent<Enemy>();
             if (enemy != null)
             {
-                if (_spawnUsingLegacyMode)
-                    enemy.DebugForceLegacyMode();
                 if (_patrolRoutePoints != null && _patrolRoutePoints.Length > 0)
                     enemy.SetManualPatrolPoints(_patrolRoutePoints);
 
@@ -844,7 +859,7 @@ namespace Failsafe.Enemies.Testing
                 _selectedEnemy = enemy;
             }
 
-            Log($"Spawned {instance.name} [{(_spawnUsingLegacyMode ? "LEGACY" : "MODULAR")}]");
+            Log($"Spawned {instance.name}");
             return enemy;
         }
 

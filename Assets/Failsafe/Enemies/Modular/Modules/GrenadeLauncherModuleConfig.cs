@@ -37,46 +37,34 @@ namespace Failsafe.Enemies.Modular
                 return;
             }
 
-            launcher.ApplyBalanceSettings(
-                GrenadesPerBelt,
-                FlashGrenadesPerBelt,
-                MinRange,
-                MaxRange,
-                ThrowCooldown,
-                FlightTime,
-                RetreatSpeed,
-                DefensiveMeleeEffects,
-                SpentMeleeDamageMultiplier,
-                SpentMeleeCooldownMultiplier);
+            launcher.ApplyBalanceSettings(this);
 
             VisualSensor vision = context.Owner.GetComponent<VisualSensor>();
+            float meleeRange = context.Archetype.GetModule<MeleeAttackModuleConfig>()?.AttackRangeMin ?? 1.8f;
             var grenadeState = new BorzoiGrenadeAttackState(
                 launcher,
                 vision,
                 context.Movement,
                 context.EnemyAnimator,
-                context.Animator);
+                context.Animator,
+                context.NavMeshAgent,
+                context.Memory,
+                EnableRetreat,
+                meleeRange);
 
             graph.RegisterState(grenadeState, markEngaged: true);
 
             BorzoiRetreatState retreatState = null;
             if (EnableRetreat)
             {
-                float meleeRange = 1.8f;
-                if (context.Owner.ArchetypeConfig != null)
-                {
-                    MeleeAttackModuleConfig meleeCfg = context.Owner.ArchetypeConfig.GetModule<MeleeAttackModuleConfig>();
-                    if (meleeCfg != null)
-                        meleeRange = meleeCfg.AttackRangeMin;
-                }
-
                 retreatState = new BorzoiRetreatState(
                     launcher,
                     vision,
                     context.Movement,
                     context.NavMeshAgent,
                     context.Memory,
-                    meleeRange);
+                    meleeRange,
+                    grenadeState.CanEnter);
 
                 graph.RegisterState(retreatState, markEngaged: true);
             }

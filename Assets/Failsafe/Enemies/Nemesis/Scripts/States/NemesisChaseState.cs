@@ -44,7 +44,7 @@ namespace Failsafe.Enemies.Nemesis.States
 
             float dist = _ctx.Agent.GetHorizontalDistanceToPlayer();
             float stopDist = Mathf.Max(0.8f, _ctx.Config.AttackStopDistance);
-            if (dist <= stopDist)
+            if (dist <= stopDist && _ctx.Agent.IsPlayerWithinAttackRange())
             {
                 _ctx.Movement?.Stop();
                 _ctx.Movement?.LookAt(player.position);

@@ -18,7 +18,6 @@ namespace Failsafe.GameSceneServices.SpawnSystem
         public string ArchetypeId { get; private set; }
         public GameObject EnemyPrefab { get; private set; }
         public IEnemyArchetypeMetadata ArchetypeMetadata { get; private set; }
-        public Enemy_ScriptableObject EnemyConfig => ArchetypeMetadata as Enemy_ScriptableObject;
         /// <summary>
         /// Вес противика, определяет шанс появления
         /// </summary>

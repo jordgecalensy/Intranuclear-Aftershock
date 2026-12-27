@@ -15,8 +15,6 @@ MonoBehaviour:
   _persistenceArchetypeId: borzoi
   _enemyName: Borzoi
   _maxHealth: 180
-  _acceleration: 120
-  _angularSpeed: 120
   _dummyPrefab: {fileID: 0}
   _modules:
   - rid: 7145943272335081472
@@ -69,13 +67,12 @@ MonoBehaviour:
         SearchingSpeed: 3
         SearchingDuration: 2
         SearchRadius: 5
-        OffsetSearchingPoint: 10
         ChangePointInterval: 1
+        AcceptIntelOrders: 1
     - rid: 7145943272335081476
       type: {class: ChaseModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
         ChaseSpeed: 4
-        RequireVisionToAttack: 1
     - rid: 7145943272335081477
       type: {class: MeleeAttackModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:

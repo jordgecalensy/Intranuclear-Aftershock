@@ -2,7 +2,7 @@
 using Failsafe.Scripts.EffectSystem.Targets;
 using UnityEngine;
 
-public class EmpGrendeObject : BaseGrеnadeObject
+public class EmpGrendeObject : BaseGrеnadeObject, IEmpSource
 {
     private Vector3 _direction = new Vector3(0, 0, 0);
     private readonly HashSet<IEmpTarget> _empNotifiedTargets = new HashSet<IEmpTarget>();

@@ -8,23 +8,19 @@ namespace Failsafe.Enemies.Nemesis.States
     {
         private readonly NemesisStateContext _ctx;
         private float _elapsed;
-        private bool _manualReleaseRequested;
+        public bool HeldByStasis { get; set; }
+        public override int Priority => HeldByStasis ? 80 : 60;
+        public override void RefreshDuration(float? duration) => ExtendUntil(_elapsed, duration);
 
         public NemesisDisabledState(NemesisStateContext ctx)
         {
             _ctx = ctx;
         }
 
-        public void ReleaseManualDisable()
-        {
-            _manualReleaseRequested = true;
-        }
-
         public override void Enter()
         {
             base.Enter();
             _elapsed = 0f;
-            _manualReleaseRequested = false;
 
             _ctx.Movement?.Stop();
             _ctx.EndAllMeleeSwings();
@@ -43,7 +39,7 @@ namespace Failsafe.Enemies.Nemesis.States
                 return null;
 
             bool timedDone = StateDuration.HasValue && _elapsed >= StateDuration.Value;
-            if (timedDone || _manualReleaseRequested)
+            if (timedDone && !HeldByStasis)
                 return new Transition(this, PreviousState, () => true);
 
             return null;

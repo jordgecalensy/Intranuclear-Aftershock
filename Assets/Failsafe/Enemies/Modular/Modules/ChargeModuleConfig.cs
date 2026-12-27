@@ -67,7 +67,6 @@ namespace Failsafe.Enemies.Modular
 
             var chargeState = new MeleeChargeState(
                 context.Owner,
-                context.Sensors,
                 context.TargetTracker,
                 context.Movement,
                 context.EnemyAnimator,
@@ -82,6 +81,7 @@ namespace Failsafe.Enemies.Modular
                 Func<bool> openingCharge = () => meter.IsChasing() && chargeState.CanStartOnFirstSight();
                 graph.AddTransition(EnemyStateSlot.Default, chargeState, openingCharge, priority: 25);
                 graph.AddTransition(EnemyStateSlot.Patrol, chargeState, openingCharge, priority: 25);
+                graph.AddTransition(EnemyStateSlot.InvestigateIntel, chargeState, openingCharge, priority: 25);
                 graph.AddTransition(EnemyStateSlot.Check, chargeState, openingCharge, priority: 25);
                 graph.AddTransition(EnemyStateSlot.Search, chargeState, openingCharge, priority: 25);
                 graph.AddTransition(EnemyStateSlot.Alert, chargeState, openingCharge, priority: 25);

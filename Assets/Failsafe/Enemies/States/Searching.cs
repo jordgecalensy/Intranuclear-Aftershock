@@ -13,10 +13,8 @@ public class SearchingState : BehaviorState
     private float _waitTimer;
     private bool _isWaiting = false;
 
-    private Sensor[] _sensors;
     private Transform _transform;
     private NavMeshAgent _navMeshAgent;
-    private Enemy_ScriptableObject _enemyConfig;
     private readonly float _searchingSpeed;
     private readonly float _searchingDuration;
     private readonly float _searchRadius;
@@ -28,41 +26,21 @@ public class SearchingState : BehaviorState
     private EnemyMovement _movement; 
     private EnemyMemory _enemyMemory;
 
-    private float SearchingSpeed => _enemyConfig != null ? _enemyConfig.SearchingSpeed : _searchingSpeed;
-    private float SearchingDuration => _enemyConfig != null ? _enemyConfig.SearchingDuration : _searchingDuration;
-    private float SearchRadius => _enemyConfig != null ? _enemyConfig.SearchRadius : _searchRadius;
-    private float ChangePointInterval => _enemyConfig != null ? _enemyConfig.changePointInterval : _changePointInterval;
-    private float ArrivalWaitTime => _enemyConfig != null ? _enemyConfig.PatrollingWaitTime : _arrivalWaitTime;
+    private float SearchingSpeed => _searchingSpeed;
+    private float SearchingDuration => _searchingDuration;
+    private float SearchRadius => _searchRadius;
+    private float ChangePointInterval => _changePointInterval;
+    private float ArrivalWaitTime => _arrivalWaitTime;
 
     public bool SearchingEnd() => _searchTimer >= SearchingDuration;
 
     // Конструктор обновлен: принимаем EnemyMovement вместо NavMeshActions
-    public SearchingState(Sensor[] sensors, Transform currentTransform, EnemyMovePatterns enemyMovePatterns,
-                          EnemyMovement movement, EnemyMemory enemyMemory, 
-                          NavMeshAgent navMeshAgent, [CanBeNull] Enemy_ScriptableObject enemyConfig)
-        : this(
-            sensors,
-            currentTransform,
-            enemyMovePatterns,
-            movement,
-            enemyMemory,
-            navMeshAgent,
-            enemyConfig != null ? enemyConfig.SearchingSpeed : 3f,
-            enemyConfig != null ? enemyConfig.SearchingDuration : 2f,
-            enemyConfig != null ? enemyConfig.SearchRadius : 5f,
-            enemyConfig != null ? enemyConfig.changePointInterval : 1f,
-            enemyConfig != null ? enemyConfig.PatrollingWaitTime : 2f)
-    {
-        _enemyConfig = enemyConfig;
-    }
-
-    public SearchingState(Sensor[] sensors, Transform currentTransform, EnemyMovePatterns enemyMovePatterns,
+    public SearchingState(Transform currentTransform, EnemyMovePatterns enemyMovePatterns,
                           EnemyMovement movement, EnemyMemory enemyMemory,
                           NavMeshAgent navMeshAgent,
                           float searchingSpeed, float searchingDuration, float searchRadius,
                           float changePointInterval, float arrivalWaitTime)
     {
-        _sensors = sensors;
         _transform = currentTransform;
         _navMeshAgent = navMeshAgent;
         _enemyMovePatterns = enemyMovePatterns;

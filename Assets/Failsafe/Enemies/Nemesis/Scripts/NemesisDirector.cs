@@ -34,6 +34,7 @@ namespace Failsafe.Enemies.Nemesis
         private float _graceElapsedSeconds;
         private float _reconCooldownRemaining;
         private float _huntReturnTimer;
+        private NavMeshPath _huntPath;
         private int _provocationCount;
         private bool _isHuntMode;
         private bool _isPermanentlyBurnedOut;
@@ -173,7 +174,7 @@ namespace Failsafe.Enemies.Nemesis
                 return false;
 
             if (_isHuntMode)
-                return TryStartHuntAmbush();
+                return false; // Only the hunt timer can schedule the next ambush.
 
             if (!IsGracePeriodElapsed || _reconCooldownRemaining > 0f)
                 return false;
@@ -261,6 +262,9 @@ namespace Failsafe.Enemies.Nemesis
             checkpoint.nemesis.provocationCount = _provocationCount;
             checkpoint.nemesis.isHuntMode = _isHuntMode;
             checkpoint.nemesis.isPermanentlyBurnedOut = _isPermanentlyBurnedOut;
+            checkpoint.nemesis.hasCooldownState = true;
+            checkpoint.nemesis.reconCooldownRemaining = Mathf.Max(0f, _reconCooldownRemaining);
+            checkpoint.nemesis.huntReturnTimer = Mathf.Max(0f, _huntReturnTimer);
         }
 
         public UniTask RestoreAsync(RunCheckpointData checkpoint, RunLoadContext context)
@@ -277,8 +281,9 @@ namespace Failsafe.Enemies.Nemesis
             _provocationCount = Mathf.Max(0, saved.provocationCount);
             _isHuntMode = saved.isHuntMode || (_config != null && _provocationCount >= _config.ProvocationsBeforeHunt);
             _isPermanentlyBurnedOut = saved.isPermanentlyBurnedOut;
-            _reconCooldownRemaining = 0f;
-            _huntReturnTimer = _isHuntMode ? RollNextHuntInterval() : 0f;
+            _reconCooldownRemaining = saved.hasCooldownState ? Mathf.Max(0f, saved.reconCooldownRemaining) : 0f;
+            _huntReturnTimer = !_isHuntMode ? 0f :
+                saved.hasCooldownState ? Mathf.Max(0f, saved.huntReturnTimer) : RollNextHuntInterval();
 
             if (_pooledAgent != null)
             {
@@ -497,6 +502,20 @@ namespace Failsafe.Enemies.Nemesis
             Vector3 playerEye = _playerCamera != null
                 ? _playerCamera.transform.position
                 : playerTransform.position + Vector3.up * 1.65f;
+            Vector3 huntDestination = playerTransform.position;
+            if (!behindPlayer && _useNavMeshPlacement)
+            {
+                if (!NavMesh.SamplePosition(huntDestination, out NavMeshHit playerHit, 2.5f, NavMesh.AllAreas))
+                {
+                    spawnPos = default;
+                    spawnRot = Quaternion.identity;
+                    return false;
+                }
+
+                huntDestination = playerHit.position;
+                _huntPath ??= new NavMeshPath();
+            }
+
             bool hasFallbackNavPos = false;
             Vector3 fallbackNavPos = Vector3.zero;
 
@@ -515,6 +534,9 @@ namespace Failsafe.Enemies.Nemesis
                     }
 
                     if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 2.5f, NavMesh.AllAreas))
+                        continue;
+
+                    if (!behindPlayer && !NemesisCoverPeekSolver.HasCompletePath(hit.position, huntDestination, _huntPath))
                         continue;
 
                     if (behindPlayer && _playerCamera != null &&

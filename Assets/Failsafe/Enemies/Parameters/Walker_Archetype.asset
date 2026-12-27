@@ -15,8 +15,6 @@ MonoBehaviour:
   _persistenceArchetypeId: walker
   _enemyName: Walker
   _maxHealth: 125
-  _acceleration: 120
-  _angularSpeed: 120
   _dummyPrefab: {fileID: 2521625710871764778, guid: 64bc8ea45d5c24b47b98b27a11ed7dd5, type: 3}
   _modules:
   - rid: 7145943272335081494
@@ -69,26 +67,21 @@ MonoBehaviour:
         SearchingSpeed: 3
         SearchingDuration: 15
         SearchRadius: 5
-        OffsetSearchingPoint: 10
         ChangePointInterval: 5
+        AcceptIntelOrders: 1
     - rid: 7145943272335081498
       type: {class: ChaseModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
         ChaseSpeed: 6
-        RequireVisionToAttack: 1
     - rid: 7145943272335081499
       type: {class: RangedAttackModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:
-        AttackMode: 0
-        Damage: 4
         AttackRangeMin: 8
         AttackRangeMax: 15
         AttackDuration: 4
         AttackDelay: 0.3
         AttackCooldown: 1
         RequireVision: 1
-        LaserVfxPrefab: {fileID: 7317607230399975787, guid: c4671ae25e7580a488fa97f95ef79f9a, type: 3}
-        LaserProjectilePrefab: {fileID: 0}
     - rid: 7145943272335081500
       type: {class: PhysicsStunModuleConfig, ns: Failsafe.Enemies.Modular, asm: Assembly-CSharp}
       data:

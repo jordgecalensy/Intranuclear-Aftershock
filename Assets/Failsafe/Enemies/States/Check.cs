@@ -17,7 +17,6 @@ public class CheckState : BehaviorState
     // ЗАМЕНА: Новый класс Motor
     private EnemyMovement _movement; 
     
-    private Enemy_ScriptableObject _config;
     private readonly float _patrolSpeed;
     private readonly float _checkRadius;
     private readonly float _checkDuration;
@@ -25,30 +24,14 @@ public class CheckState : BehaviorState
     private Transform _transform;
     private EnemyAudioManagerBase _audio;
 
-    private float PatrolSpeed => _config != null ? _config.PatrolingSpeed : _patrolSpeed;
-    private float CheckRadius => _config != null ? _config.CheckRadius : _checkRadius;
-    private float CheckDuration => _config != null ? _config.CheckDuration : _checkDuration;
-    private float CheckInterval => _config != null ? _config.CheckInterval : _checkInterval;
+    private float PatrolSpeed => _patrolSpeed;
+    private float CheckRadius => _checkRadius;
+    private float CheckDuration => _checkDuration;
+    private float CheckInterval => _checkInterval;
     
     public bool CheckEnd() => _checkTimer >= CheckDuration;
 
     // Конструктор обновлен
-    public CheckState(Sensor[] sensors, Transform transform, EnemyMovePatterns enemyMovePatterns, 
-                      EnemyMovement movement, Enemy_ScriptableObject config, EnemyAudioManagerBase audio)
-        : this(
-            sensors,
-            transform,
-            enemyMovePatterns,
-            movement,
-            config != null ? config.PatrolingSpeed : 4f,
-            config != null ? config.CheckRadius : 5f,
-            config != null ? config.CheckDuration : 10f,
-            config != null ? config.CheckInterval : 2f,
-            audio)
-    {
-        _config = config;
-    }
-
     public CheckState(Sensor[] sensors, Transform transform, EnemyMovePatterns enemyMovePatterns,
                       EnemyMovement movement, float patrolSpeed, float checkRadius, float checkDuration, float checkInterval,
                       EnemyAudioManagerBase audio)

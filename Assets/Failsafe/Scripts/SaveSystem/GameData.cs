@@ -393,6 +393,9 @@ namespace Failsafe.Scripts.SaveSystem
         public int provocationCount;
         public bool isHuntMode;
         public bool isPermanentlyBurnedOut;
+        public bool hasCooldownState;
+        public float reconCooldownRemaining;
+        public float huntReturnTimer;
 
         public NemesisStateData DeepCopy()
         {

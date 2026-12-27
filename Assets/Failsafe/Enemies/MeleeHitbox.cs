@@ -298,9 +298,6 @@ public class MeleeHitbox : MonoBehaviour
         if (_baseDamageProvider != null)
             return _baseDamageProvider() * _damageMultiplier;
 
-        if (_owner != null && _owner.EnemyConfig != null)
-            return _owner.EnemyConfig.Damage * _damageMultiplier;
-
         return 0f;
     }
 }

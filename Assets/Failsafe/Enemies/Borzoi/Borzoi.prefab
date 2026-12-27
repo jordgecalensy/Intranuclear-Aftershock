@@ -6867,16 +6867,6 @@ MonoBehaviour:
   _throwData: {fileID: 11400000, guid: 8b3d6f108f7b5904fbd2ec20b98ab283, type: 2}
   _launchPoint: {fileID: 900049}
   _beltWeakPoint: {fileID: 900047}
-  _grenadesPerBelt: 3
-  _flashGrenadesPerBelt: 1
-  _minRange: 8
-  _maxRange: 13
-  _throwCooldown: 1.4
-  _flightTime: 0.85
-  _retreatSpeed: 3.5
-  _defensiveMeleeEffects: {fileID: 11400000, guid: f39cc3c2ab354ceb9d6006a857083fab, type: 2}
-  _spentMeleeDamageMultiplier: 1.6
-  _spentMeleeCooldownMultiplier: 0.65
 --- !u!95 &900027
 Animator:
   serializedVersion: 7
@@ -7019,16 +7009,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: ''
   useRootMotion: 0
   _enemyAnimator: {fileID: 900032}
-  _weaponController: {fileID: 0}
   _archetypeConfig: {fileID: 11400000, guid: f846e966c8836d74b8c1ba65aa771f4b, type: 2}
-  _enemyConfig: {fileID: 11400000, guid: f229aaaee61d4b2f9fbca96ccf678f14, type: 2}
   _animator: {fileID: 900027}
   _navMeshAgent: {fileID: 900028}
   _rb: {fileID: 900029}
   _manualPatrolPoints: []
   _stunWeakPoint: {fileID: 0}
-  _weakPointStunDuration: 2
-  _weakPointMoveSpeedReductionPercent: 0
 --- !u!114 &900034
 MonoBehaviour:
   m_ObjectHideFlags: 0

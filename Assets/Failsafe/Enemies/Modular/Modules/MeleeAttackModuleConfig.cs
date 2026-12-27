@@ -54,7 +54,6 @@ namespace Failsafe.Enemies.Modular
                 RequireVision);
 
             var meleeState = new MeleeAttackState(
-                context.Sensors,
                 context.TargetTracker,
                 context.Transform,
                 context.Movement,
@@ -68,7 +67,7 @@ namespace Failsafe.Enemies.Modular
             if (graph.TryGetSlot(EnemyStateSlot.Chase, out BehaviorState chaseRaw) &&
                 chaseRaw is ChasingState chasingState)
             {
-                chasingState.ConfigureAttackRange(AttackRangeMin, useMeleeRange: true);
+                chasingState.ConfigureAttackRange(AttackRangeMin, useMeleeRange: true, requireVision: RequireVision);
                 graph.AddTransition(
                     chasingState,
                     meleeState,

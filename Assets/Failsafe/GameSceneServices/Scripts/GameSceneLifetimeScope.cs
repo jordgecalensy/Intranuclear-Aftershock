@@ -36,9 +36,7 @@ namespace Failsafe.GameSceneServices
                 builder.RegisterBuildCallback(resolver =>
                 {
                     CombatThreatRegistry threatRegistry = resolver.Resolve<CombatThreatRegistry>();
-                    RunSaveParticipantRegistry saveRegistry = null;
-                    try { saveRegistry = resolver.Resolve<RunSaveParticipantRegistry>(); }
-                    catch { saveRegistry = null; }
+                    resolver.TryResolve<RunSaveParticipantRegistry>(out var saveRegistry);
                     nemesisDirector.BindServices(threatRegistry, saveRegistry);
                 });
             }

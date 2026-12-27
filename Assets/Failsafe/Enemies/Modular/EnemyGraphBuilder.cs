@@ -7,6 +7,7 @@ namespace Failsafe.Enemies.Modular
     {
         Default,
         Patrol,
+        InvestigateIntel,
         Check,
         Alert,
         Chase,
@@ -36,15 +37,22 @@ namespace Failsafe.Enemies.Modular
     public sealed class EnemyGraphBuilder
     {
         private readonly Dictionary<EnemyStateSlot, BehaviorState> _slots = new Dictionary<EnemyStateSlot, BehaviorState>();
-        private readonly Dictionary<Type, BehaviorState> _statesByType = new Dictionary<Type, BehaviorState>();
+        private readonly HashSet<BehaviorState> _registeredStates = new HashSet<BehaviorState>();
         private readonly List<BehaviorForcedState> _forcedStates = new List<BehaviorForcedState>();
         private readonly HashSet<BehaviorState> _engagedStates = new HashSet<BehaviorState>();
-        private BehaviorState _initialState;
 
-        public void SetInitialState(BehaviorState state)
+        public static EnemyBuiltGraph BuildFor(EnemyContext context)
         {
-            _initialState = state ?? throw new ArgumentNullException(nameof(state));
-            RegisterStateByType(state);
+            var archetype = context.Archetype;
+            var graph = new EnemyGraphBuilder();
+            graph.RegisterSlot(EnemyStateSlot.Default, new DefaultState(context.Movement));
+            graph.RegisterForcedState(new DisabledState(context.Animator, context.Movement));
+            graph.RegisterForcedState(new StunnedState(context.EnemyAnimator, context.Movement, context.Transform));
+            graph.RegisterForcedState(new EnemyDeathState(context.EnemyAnimator, context.Movement, context.Animator, archetype));
+            foreach (var module in archetype.GetOrderedModules())
+                module.Install(graph, context);
+
+            return graph.Build();
         }
 
         public void RegisterSlot(EnemyStateSlot slot, BehaviorState state, bool markEngaged = false)
@@ -52,10 +60,10 @@ namespace Failsafe.Enemies.Modular
             if (state == null)
                 throw new ArgumentNullException(nameof(state));
 
+            if (_slots.ContainsKey(slot))
+                throw new InvalidOperationException($"Enemy state slot {slot} is already registered.");
             _slots[slot] = state;
-            RegisterStateByType(state);
-            if (markEngaged)
-                _engagedStates.Add(state);
+            RegisterState(state, markEngaged);
         }
 
         public void RegisterState(BehaviorState state, bool markEngaged = false)
@@ -63,7 +71,7 @@ namespace Failsafe.Enemies.Modular
             if (state == null)
                 throw new ArgumentNullException(nameof(state));
 
-            RegisterStateByType(state);
+            _registeredStates.Add(state);
             if (markEngaged)
                 _engagedStates.Add(state);
         }
@@ -86,18 +94,6 @@ namespace Failsafe.Enemies.Modular
 
             throw new InvalidOperationException(
                 $"Module '{requesterName}' requires state slot '{slot}', which has not been registered.");
-        }
-
-        public bool TryGetState<T>(out T state) where T : BehaviorState
-        {
-            if (_statesByType.TryGetValue(typeof(T), out BehaviorState raw) && raw is T typed)
-            {
-                state = typed;
-                return true;
-            }
-
-            state = null;
-            return false;
         }
 
         public void AddTransition(
@@ -125,22 +121,15 @@ namespace Failsafe.Enemies.Modular
                 from.AddTransition(to, condition, onTransition, priority);
         }
 
-        public EnemyBuiltGraph Build()
+        private EnemyBuiltGraph Build()
         {
-            BehaviorState initial = _initialState;
-            if (initial == null && !_slots.TryGetValue(EnemyStateSlot.Default, out initial))
-            {
-                throw new InvalidOperationException(
-                    $"{nameof(EnemyGraphBuilder)} cannot build a state machine without an initial or Default state.");
-            }
+            var initial = RequireSlot(EnemyStateSlot.Default, nameof(EnemyGraphBuilder));
+            var machine = new BehaviorStateMachine(initial, _forcedStates);
+            _registeredStates.ExceptWith(machine.States);
+            foreach (var state in _registeredStates)
+                throw new InvalidOperationException($"Unreachable enemy state: {state.GetType().Name}.");
 
-            var machine = new BehaviorStateMachine(initial, new List<BehaviorForcedState>(_forcedStates));
-            return new EnemyBuiltGraph(machine, new HashSet<BehaviorState>(_engagedStates));
-        }
-
-        private void RegisterStateByType(BehaviorState state)
-        {
-            _statesByType[state.GetType()] = state;
+            return new EnemyBuiltGraph(machine, _engagedStates);
         }
     }
 }

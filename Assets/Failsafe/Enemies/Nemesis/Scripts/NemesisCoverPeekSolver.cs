@@ -44,6 +44,9 @@ namespace Failsafe.Enemies.Nemesis
         private const float HideBodyInwardOffset = 0.55f;
         private const float HeadClearanceRadius = 0.24f;
 
+        // Wall checks run inside the loop over nearby obstacles.
+        private static readonly Collider[] WallBuffer = new Collider[64];
+        private static readonly RaycastHit[] SightHits = new RaycastHit[32];
         private static readonly Collider[] OverlapBuffer = new Collider[64];
         private static readonly float[] PeekOutSteps = { 0.32f, 0.55f, 0.82f };
 
@@ -120,7 +123,8 @@ namespace Failsafe.Enemies.Nemesis
             Transform playerRoot,
             bool useNavMesh,
             Vector3? avoidPreviousSpot,
-            out CoverPeekSpot bestSpot)
+            out CoverPeekSpot bestSpot,
+            NavMeshPath path = null)
         {
             bestSpot = default;
             if (config == null)
@@ -184,6 +188,7 @@ namespace Failsafe.Enemies.Nemesis
                     playerRoot,
                     useNavMesh,
                     avoidPreviousSpot,
+                    path,
                     ref bestScore,
                     ref bestSpot,
                     ref foundCover);
@@ -204,6 +209,7 @@ namespace Failsafe.Enemies.Nemesis
                 nemesisRoot,
                 playerRoot,
                 useNavMesh,
+                path,
                 out bestSpot);
         }
 
@@ -220,6 +226,7 @@ namespace Failsafe.Enemies.Nemesis
             Transform playerRoot,
             bool useNavMesh,
             Vector3? avoidPreviousSpot,
+            NavMeshPath path,
             ref float bestScore,
             ref CoverPeekSpot bestSpot,
             ref bool foundCover)
@@ -327,7 +334,7 @@ namespace Failsafe.Enemies.Nemesis
                     float floorPreference = verticalDeltaFromNemesis <= 1.2f ? 6f : -12f;
 
                     float totalScore = distScore + stealthAngleScore + travelScore + tightnessBonus + varietyPenalty + floorPreference;
-                    if (totalScore > bestScore)
+                    if (totalScore > bestScore && HasCompletePath(currentNemesisPos, candidate, path))
                     {
                         bestScore = totalScore;
                         bestSpot = new CoverPeekSpot(true, true, candidate, lookDir, leanSide, totalScore);
@@ -350,6 +357,7 @@ namespace Failsafe.Enemies.Nemesis
             Transform nemesisRoot,
             Transform playerRoot,
             bool useNavMesh,
+            NavMeshPath path,
             out CoverPeekSpot spot)
         {
             spot = default;
@@ -381,6 +389,9 @@ namespace Failsafe.Enemies.Nemesis
                     continue;
 
                 if (!HasClearHeadSight(candidate, playerEyePos, config.HeadEyeHeight, obstructionMask, nemesisRoot, playerRoot))
+                    continue;
+
+                if (!HasCompletePath(currentNemesisPos, candidate, path))
                     continue;
 
                 Vector3 lookDir = playerPos - candidate;
@@ -442,7 +453,14 @@ namespace Failsafe.Enemies.Nemesis
             return (pa - ba * t).magnitude;
         }
 
-        private static bool IsSegmentClear(
+        // A spawn search has no starting agent. Only a moving stalker needs a connected route.
+        internal static bool HasCompletePath(Vector3 from, Vector3 to, NavMeshPath path)
+        {
+            return path == null || (NavMesh.CalculatePath(from, to, NavMesh.AllAreas, path) &&
+                                    path.status == NavMeshPathStatus.PathComplete);
+        }
+
+        internal static bool IsSegmentClear(
             Vector3 from,
             Vector3 to,
             int mask,
@@ -454,8 +472,15 @@ namespace Failsafe.Enemies.Nemesis
             if (dist < 0.01f)
                 return true;
 
-            RaycastHit[] hits = Physics.RaycastAll(from, delta / dist, dist, mask, QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < hits.Length; i++)
+            if (mask == 0) return true;
+            var hits = SightHits;
+            int count = Physics.RaycastNonAlloc(from, delta / dist, hits, dist, mask, QueryTriggerInteraction.Ignore);
+            if (count == hits.Length)
+            {
+                hits = Physics.RaycastAll(from, delta / dist, dist, mask, QueryTriggerInteraction.Ignore);
+                count = hits.Length;
+            }
+            for (int i = 0; i < count; i++)
             {
                 Transform t = hits[i].transform;
                 if (t == null)
@@ -478,10 +503,10 @@ namespace Failsafe.Enemies.Nemesis
             Transform nemesisRoot,
             Transform playerRoot)
         {
-            int count = Physics.OverlapSphereNonAlloc(center, radius, OverlapBuffer, mask, QueryTriggerInteraction.Ignore);
+            int count = Physics.OverlapSphereNonAlloc(center, radius, WallBuffer, mask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
             {
-                Collider col = OverlapBuffer[i];
+                Collider col = WallBuffer[i];
                 if (col == null)
                     continue;
                 if (nemesisRoot != null && col.transform.IsChildOf(nemesisRoot))

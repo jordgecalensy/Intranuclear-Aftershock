@@ -22,8 +22,7 @@ namespace Failsafe.Enemies.Editor
             EnemyArchetypeConfig archetype = enemy.ArchetypeConfig;
             if (archetype == null)
             {
-                if (enemy.EnemyConfig == null)
-                    issues.Add($"Enemy '{enemy.name}' has neither ArchetypeConfig nor legacy EnemyConfig assigned.");
+                issues.Add($"Enemy '{enemy.name}' has no archetype assigned.");
                 return issues;
             }
 
@@ -54,7 +53,7 @@ namespace Failsafe.Enemies.Editor
                     continue;
 
                 Enemy enemy = prefab.GetComponent<Enemy>();
-                if (enemy == null || enemy.ArchetypeConfig == null)
+                if (enemy == null)
                     continue;
 
                 checkedCount++;
@@ -78,12 +77,46 @@ namespace Failsafe.Enemies.Editor
             DrawDefaultInspector();
 
             var enemy = (Enemy)target;
+            if (enemy.ArchetypeConfig != null && GUILayout.Button("Open behavior and balance settings"))
+                Selection.activeObject = enemy.ArchetypeConfig;
+
+            if (enemy.ArchetypeConfig != null && enemy.ArchetypeConfig.HasModule<RangedAttackModuleConfig>())
+            {
+                var weapon = enemy.GetComponent<WeaponController>();
+                if (weapon != null && weapon.weaponStrategy != null && GUILayout.Button("Open ranged weapon settings"))
+                    Selection.activeObject = weapon.weaponStrategy;
+            }
+
             List<string> issues = EnemyArchetypeValidator.ValidateEnemyObject(enemy);
             if (issues.Count > 0)
             {
                 EditorGUILayout.Space(6f);
                 EditorGUILayout.HelpBox("Archetype Validation:\n- " + string.Join("\n- ", issues), MessageType.Warning);
             }
+        }
+    }
+
+    // Standalone sensors still use the component values. Enemy modules overwrite them on startup.
+    [CustomEditor(typeof(Sensor), true)]
+    public sealed class EnemySensorInspector : UnityEditor.Editor
+    {
+        public override void OnInspectorGUI()
+        {
+            var sensor = (Sensor)target;
+            var enemy = sensor.GetComponent<Enemy>();
+            if (enemy == null || enemy.ArchetypeConfig == null ||
+                !(sensor is VisualSensor || sensor is NoiseSensor))
+            {
+                DrawDefaultInspector();
+                return;
+            }
+
+            serializedObject.Update();
+            DrawPropertiesExcluding(serializedObject, "m_Script", "FocusingTime", "Distance",
+                "_viewAngle", "_minSoundStrength", "_maxSoundStrength");
+            serializedObject.ApplyModifiedProperties();
+            if (GUILayout.Button("Open sensor settings in archetype"))
+                Selection.activeObject = enemy.ArchetypeConfig;
         }
     }
 }
