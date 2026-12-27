@@ -630,7 +630,6 @@ namespace Failsafe.Enemies.Testing
                 GUILayout.Space(8f);
                 GUILayout.Label("Live Runtime Config Tweaks", _headerStyle);
                 cfg.EnableIntelBeacon = GUILayout.Toggle(cfg.EnableIntelBeacon, " Enable Intel Beacon (pings enemies when ignored)");
-                cfg.AbortFlashChargeOnLookAway = GUILayout.Toggle(cfg.AbortFlashChargeOnLookAway, " Abort Flash Charge if player looks away");
             }
 
             if (agent != null && agent.IsVisitActive && agent.StateMachine != null)

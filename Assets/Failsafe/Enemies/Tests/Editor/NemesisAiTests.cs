@@ -143,7 +143,6 @@ namespace Failsafe.Enemies.Tests.Editor
             rig.Config.ProvocationsBeforeHunt = 2;
             rig.Config.CloseProximityFlashDistance = 4.2f;
             Assert.That(rig.Config.TransformImmediatelyOnFinalProvocation, Is.False);
-            Assert.That(rig.Config.AbortFlashChargeOnLookAway, Is.False);
 
             // Visit 1: player walks right up point-blank (1.5m) facing away from Nemesis -> must NOT ignore or vanish silently!
             Assert.That(rig.Director.ForceNextEncounter(), Is.True);
@@ -421,12 +420,10 @@ namespace Failsafe.Enemies.Tests.Editor
         }
 
         [Test]
-        public void Recon_LookingAwayDuringFlashCharge_ByDefaultDoesNotAbortFlash()
+        public void Recon_LookingAwayDuringFlashCharge_DoesNotAbortFlash()
         {
             var rig = CreateTestRig();
             rig.Config.GazeSecondsBeforeFlashCharge = 1.0f;
-            Assert.That(rig.Config.AbortFlashChargeOnLookAway, Is.False,
-                "Flash charge must not abort on look-away by default.");
 
             Assert.That(rig.Director.ForceStartReconEncounter(), Is.True);
             StepAgent(rig.Agent, 2.0f);
@@ -440,27 +437,6 @@ namespace Failsafe.Enemies.Tests.Editor
             StepAgent(rig.Agent, 4.5f);
             Assert.That(rig.Director.ProvocationCount, Is.EqualTo(1));
             Assert.That(rig.Agent.IsVisitActive, Is.False);
-        }
-
-        [Test]
-        public void Recon_LookingAwayDuringFlashCharge_AbortsChargeWithoutProvocation()
-        {
-            var rig = CreateTestRig();
-            rig.Config.AbortFlashChargeOnLookAway = true;
-            rig.Config.GazeSecondsBeforeFlashCharge = 1.2f;
-
-            Assert.That(rig.Director.ForceStartReconEncounter(), Is.True);
-            StepAgent(rig.Agent, 2.0f);
-
-            FaceCameraAt(rig.PlayerCamera.transform, rig.Agent.transform.position + Vector3.up * 1.45f);
-            StepAgent(rig.Agent, 1.5f);
-            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisFlashEscapeState>());
-
-            // Look away mid-charge -> aborts back to EvadeStealth without detonating flash
-            rig.PlayerCamera.transform.rotation = Quaternion.LookRotation(-(rig.Agent.transform.position - rig.PlayerCamera.transform.position).normalized);
-            StepAgent(rig.Agent, 0.2f);
-            Assert.That(rig.Agent.CurrentState, Is.InstanceOf<NemesisEvadeStealthState>());
-            Assert.That(rig.Director.ProvocationCount, Is.EqualTo(0));
         }
 
         [Test]

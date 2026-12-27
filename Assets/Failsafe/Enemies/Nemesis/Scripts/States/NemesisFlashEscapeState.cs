@@ -79,16 +79,6 @@ namespace Failsafe.Enemies.Nemesis.States
                     return;
                 }
 
-                if (_ctx.Config.AbortFlashChargeOnLookAway &&
-                    _ctx.Gaze != null &&
-                    !_ctx.Gaze.IsPlayerInCloseProximity &&
-                    !_ctx.Gaze.IsPlayerStaring &&
-                    !_ctx.Gaze.IsPlayerNoticing)
-                {
-                    IsAborted = true;
-                    return;
-                }
-
                 float scaledChargeDuration = NemesisAnimator.FlashChargeDuration / _chargeSpeed;
                 float chargeNorm = Mathf.Clamp01(_phaseElapsed / Mathf.Max(0.1f, scaledChargeDuration));
                 _ctx.Cloak?.SetFlashLightCharge(chargeNorm);

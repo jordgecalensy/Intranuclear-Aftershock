@@ -82,8 +82,6 @@ namespace Failsafe.Enemies.Nemesis
         [Min(0.2f)] public float GazeSecondsBeforeFlashCharge = 1.6f;
         [Tooltip("Скорость спада шкалы взгляда, когда игрок отвернулся (сек/сек).")]
         [Min(0f)] public float GazeDecayRate = 1.1f;
-        [Tooltip("Если включено: при отведении взгляда во время Flash_Charge зарядка прерывается. По умолчанию выключено: начатая вспышка всегда доводится до конца.")]
-        public bool AbortFlashChargeOnLookAway = false;
         [Tooltip("Дистанция в упор (м): если игрок подошёл так близко в прямой видимости на том же этаже, Немезида мгновенно срывает стелс и даёт вспышку (или сразу трансформируется в охоту на 3-й провокации).")]
         [Min(1f)] public float CloseProximityFlashDistance = 4.2f;
 
