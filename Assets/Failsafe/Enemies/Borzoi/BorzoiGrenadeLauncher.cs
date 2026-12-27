@@ -27,9 +27,11 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
     private EffectBundle _defensiveMeleeEffects;
     private float _spentMeleeDamageMultiplier;
     private float _spentMeleeCooldownMultiplier;
+    private int _spinAttackEveryNSwings = 3;
 
     private int _remainingGrenades;
     private bool _hasReloaded;
+    private int _depletedMeleeSwingCount;
     private Collider[] _ownerColliders;
     private IEffectApplicationService _effects;
 
@@ -47,6 +49,10 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
     public EffectBundle DefensiveMeleeEffects => HasGrenades ? _defensiveMeleeEffects : null;
     public float MeleeDamageMultiplier => IsDepleted ? _spentMeleeDamageMultiplier : 1f;
     public float MeleeCooldownMultiplier => IsDepleted ? _spentMeleeCooldownMultiplier : 1f;
+    public bool ShouldUseSpinAttack =>
+        IsDepleted &&
+        _spinAttackEveryNSwings > 0 &&
+        ((_depletedMeleeSwingCount + 1) % _spinAttackEveryNSwings == 0);
 
     private int BeltSize => Mathf.Max(1, _grenadesPerBelt);
 
@@ -69,8 +75,31 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
         _defensiveMeleeEffects = settings.DefensiveMeleeEffects;
         _spentMeleeDamageMultiplier = Mathf.Max(1f, settings.SpentMeleeDamageMultiplier);
         _spentMeleeCooldownMultiplier = Mathf.Clamp(settings.SpentMeleeCooldownMultiplier, 0.1f, 1f);
+        _spinAttackEveryNSwings = Mathf.Max(0, settings.SpinAttackEveryNSwings);
         _remainingGrenades = BeltSize;
         _hasReloaded = false;
+        _depletedMeleeSwingCount = 0;
+        SyncMeleeAnimatorVariant();
+    }
+
+    public void NotifyMeleeSwingCompleted()
+    {
+        if (!IsDepleted)
+        {
+            _depletedMeleeSwingCount = 0;
+            SyncMeleeAnimatorVariant();
+            return;
+        }
+
+        if (_spinAttackEveryNSwings > 0)
+            _depletedMeleeSwingCount = (_depletedMeleeSwingCount + 1) % _spinAttackEveryNSwings;
+        SyncMeleeAnimatorVariant();
+    }
+
+    private void SyncMeleeAnimatorVariant()
+    {
+        if (_animator != null && _animator.isActiveAndEnabled && _animator.runtimeAnimatorController != null)
+            _animator.SetBool(GrenadesSpent, ShouldUseSpinAttack);
     }
 
     private void Awake()
@@ -84,8 +113,7 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
 
     private void OnEnable()
     {
-        if (_animator != null)
-            _animator.SetBool(GrenadesSpent, IsDepleted);
+        SyncMeleeAnimatorVariant();
     }
 
     private void OnDestroy()
@@ -166,7 +194,10 @@ public sealed class BorzoiGrenadeLauncher : MonoBehaviour
 
         _remainingGrenades--;
         if (IsDepleted)
-            _animator.SetBool(GrenadesSpent, true);
+        {
+            _depletedMeleeSwingCount = 0;
+            SyncMeleeAnimatorVariant();
+        }
         return true;
     }
 

@@ -164,6 +164,15 @@ namespace Failsafe.Enemies.Tests
                 SetField(launcher, "_hasReloaded", true);
                 Assert.That(runtime.GetEffectiveDamageMultiplier(), Is.EqualTo(1.6f).Within(0.0001f));
                 Assert.That(runtime.GetEffectiveCooldownMultiplier(), Is.EqualTo(0.65f).Within(0.0001f));
+
+                // Depleted melee cadence: Attack -> Attack -> SpinAttack -> Attack (never stuck spamming SpinAttack).
+                Assert.That(launcher.ShouldUseSpinAttack, Is.False);
+                runtime.NotifySwingCompleted();
+                Assert.That(launcher.ShouldUseSpinAttack, Is.False);
+                runtime.NotifySwingCompleted();
+                Assert.That(launcher.ShouldUseSpinAttack, Is.True);
+                runtime.NotifySwingCompleted();
+                Assert.That(launcher.ShouldUseSpinAttack, Is.False);
             }
             finally
             {

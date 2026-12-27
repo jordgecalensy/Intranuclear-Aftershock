@@ -24,6 +24,8 @@ namespace Failsafe.Enemies.Modular
         public EffectBundle DefensiveMeleeEffects;
         [Min(1f)] public float SpentMeleeDamageMultiplier = 1.6f;
         [Range(0.1f, 1f)] public float SpentMeleeCooldownMultiplier = 0.65f;
+        [Tooltip("Когда гранаты кончились: каждый N-й удар ближнего боя — круговая атака (SpinAttack), остальные — обычный удар. 0 = только обычный удар.")]
+        [Min(0)] public int SpinAttackEveryNSwings = 3;
 
         public override int InstallOrder => 50;
         public override string DisplayName => "Grenade Launcher & Retreat";
@@ -76,6 +78,7 @@ namespace Failsafe.Enemies.Modular
                 meleeRuntime.AddDamageMultiplier(() => launcher.MeleeDamageMultiplier);
                 meleeRuntime.AddCooldownMultiplier(() => launcher.MeleeCooldownMultiplier);
                 meleeRuntime.AddExtraEffectsProvider(() => launcher.DefensiveMeleeEffects);
+                meleeRuntime.SwingCompleted += launcher.NotifyMeleeSwingCompleted;
                 if (retreatState != null)
                 {
                     meleeRuntime.AddFastWindupPredicate(() => retreatState.HasRetreatedSinceLastAttack);

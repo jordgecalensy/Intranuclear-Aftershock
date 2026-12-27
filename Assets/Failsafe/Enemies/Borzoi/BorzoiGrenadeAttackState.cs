@@ -180,12 +180,15 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
         if (_phase != Phase.Ready)
             return false;
 
-        if (_animationFailed || _throwBlocked || !_launcher.IsReady || _launcher.IsDepleted)
+        if (_animationFailed || !_launcher.IsReady || _launcher.IsDepleted)
             return true;
 
         bool hasTarget = TryGetTrackedTarget(out Vector3 target);
         if (_launcher.NeedsReload)
             return false;
+
+        if (_throwBlocked)
+            return true;
 
         if (!hasTarget)
             return true;
@@ -215,6 +218,7 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
         ResolveAnimatorHashes();
         _phase = Phase.Ready;
         _moveMode = MoveMode.Stationary;
+        _throwBlocked = false;
         _backpedalBlocked = false;
         _hasTargetPosition = false;
         _hasCommittedThrowTarget = false;
@@ -588,6 +592,7 @@ public sealed class BorzoiGrenadeAttackState : BehaviorState, IEnemyPauseAwareSt
             return;
 
         _launcher.CompleteReload();
+        _throwBlocked = false;
         if (_actionLayerIndex > 0)
             _enemyAnimator.StopAttacking();
         else
