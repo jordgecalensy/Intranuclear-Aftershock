@@ -1,4 +1,5 @@
 using Failsafe.PlayerMovements;
+using Failsafe.Scripts.EffectSystem.Targets;
 using UnityEngine;
 
 namespace Failsafe.Scripts.EffectSystem
@@ -73,7 +74,10 @@ namespace Failsafe.Scripts.EffectSystem
 
             GameObject target = StatusEffectStateResolver.ResolveTargetObject(context);
 
-            Enemy enemy = ResolveEnemy(target, context);
+            IDisableableAgent disableableAgent = ResolveDisableableAgent(target, context);
+            // EMP targets receive their own reaction from the grenade. Preserve the status and player locks.
+            if (disableableAgent is IEmpTarget && context.Source != null && context.Source.GetComponent<IEmpSource>() != null)
+                disableableAgent = null;
             PlayerControlBlocker playerControlBlocker = ResolvePlayerControlBlocker(target, context);
             float duration = StatusResistanceUtility.ApplyDurationMultiplier(
                 state,
@@ -82,7 +86,7 @@ namespace Failsafe.Scripts.EffectSystem
 
             return new StunEffect(
                 state,
-                enemy,
+                disableableAgent,
                 playerControlBlocker,
                 duration,
                 context.Source,
@@ -114,38 +118,38 @@ namespace Failsafe.Scripts.EffectSystem
             return "status.Stun";
         }
 
-        private static Enemy ResolveEnemy(GameObject target, EffectContext context)
+        private static IDisableableAgent ResolveDisableableAgent(GameObject target, EffectContext context)
         {
             if (target != null)
             {
-                Enemy enemy =
-                    target.GetComponent<Enemy>() ??
-                    target.GetComponentInParent<Enemy>() ??
-                    target.GetComponentInChildren<Enemy>(true);
+                IDisableableAgent agent =
+                    target.GetComponent<IDisableableAgent>() ??
+                    target.GetComponentInParent<IDisableableAgent>() ??
+                    target.GetComponentInChildren<IDisableableAgent>(true);
 
-                if (enemy != null)
-                    return enemy;
+                if (agent != null)
+                    return agent;
             }
 
             if (context.HitCollider != null)
             {
-                Enemy enemy =
-                    context.HitCollider.GetComponentInParent<Enemy>();
+                IDisableableAgent agent =
+                    context.HitCollider.GetComponentInParent<IDisableableAgent>();
 
-                if (enemy != null)
-                    return enemy;
+                if (agent != null)
+                    return agent;
 
                 if (context.HitCollider.attachedRigidbody != null)
                 {
                     Rigidbody rb = context.HitCollider.attachedRigidbody;
 
-                    enemy =
-                        rb.GetComponent<Enemy>() ??
-                        rb.GetComponentInParent<Enemy>() ??
-                        rb.GetComponentInChildren<Enemy>(true);
+                    agent =
+                        rb.GetComponent<IDisableableAgent>() ??
+                        rb.GetComponentInParent<IDisableableAgent>() ??
+                        rb.GetComponentInChildren<IDisableableAgent>(true);
 
-                    if (enemy != null)
-                        return enemy;
+                    if (agent != null)
+                        return agent;
                 }
             }
 

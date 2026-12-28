@@ -12,48 +12,19 @@ namespace Failsafe.Enemies.Tests
         [Test]
         public void AwarenessMeter_PlayerIsLostAfterCrossingExitThreshold()
         {
-            Enemy_ScriptableObject config = CreateConfig();
-
-            try
-            {
-                var awarenessMeter = new AwarenessMeter(Array.Empty<Sensor>(), config);
-                awarenessMeter.Initialize();
-
-                SetField(awarenessMeter, "_hasEverChased", true);
-                SetField(awarenessMeter, "_alertness", config.ChaseExitThreshold - 0.1f);
-
-                Assert.That(awarenessMeter.IsPlayerLost(), Is.True);
-                Assert.That(awarenessMeter.IsPlayerLost(), Is.False);
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(config);
-            }
+            var awarenessMeter = new AwarenessMeter(Array.Empty<Sensor>(), new AwarenessSettings(80f, 10f, 2f, 30f, 100f, 30f));
+            SetField(awarenessMeter, "_hasEverChased", true);
+            SetField(awarenessMeter, "_alertness", 29.9f);
+            Assert.That(awarenessMeter.IsPlayerLost(), Is.True);
+            Assert.That(awarenessMeter.IsPlayerLost(), Is.False);
         }
 
         [Test]
         public void CheckState_EndsAtConfiguredDuration()
         {
-            Enemy_ScriptableObject config = CreateConfig();
-
-            try
-            {
-                var checkState = new CheckState(
-                    Array.Empty<Sensor>(),
-                    null,
-                    null,
-                    null,
-                    config,
-                    null);
-
-                SetField(checkState, "_checkTimer", config.CheckDuration);
-
-                Assert.That(checkState.CheckEnd(), Is.True);
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(config);
-            }
+            var checkState = new CheckState(Array.Empty<Sensor>(), null, null, null, 4f, 5f, 5f, 2f, null);
+            SetField(checkState, "_checkTimer", 5f);
+            Assert.That(checkState.CheckEnd(), Is.True);
         }
 
         [Test]
@@ -64,13 +35,7 @@ namespace Failsafe.Enemies.Tests
             try
             {
                 var patrolState = new PatrolState(
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
+                    null, null, null, null, null, 4f, 2f,
                     new[] { null, validPointObject.transform, null });
 
                 MethodInfo method = typeof(PatrolState).GetMethod(
@@ -95,14 +60,6 @@ namespace Failsafe.Enemies.Tests
             int stateHash = GetField<int>(deathState, "_deathStateHash");
 
             Assert.That(stateHash, Is.EqualTo(Animator.StringToHash("Death")));
-        }
-
-        private static Enemy_ScriptableObject CreateConfig()
-        {
-            Enemy_ScriptableObject config = ScriptableObject.CreateInstance<Enemy_ScriptableObject>();
-            config.CheckDuration = 5f;
-            config.ChaseExitThreshold = 30f;
-            return config;
         }
 
         private static void SetField<T>(object target, string name, T value)

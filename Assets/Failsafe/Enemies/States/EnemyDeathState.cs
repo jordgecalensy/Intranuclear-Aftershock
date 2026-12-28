@@ -1,22 +1,24 @@
-﻿using UnityEngine;
+﻿using Failsafe.Enemies;
+using UnityEngine;
 
 public class EnemyDeathState : BehaviorForcedState
 {
     private EnemyAnimator _enemyAnimator;
     private EnemyMovement _movement; 
     private Animator _animator;
-    private Enemy_ScriptableObject _enemyConfig; // Добавили конфиг, чтобы брать оттуда префаб
+    private IEnemyArchetypeMetadata _archetypeMetadata;
     
     private readonly int _deathStateHash = Animator.StringToHash("Death");
     private bool _isReplaced; // Предохранитель от мульти-спавна
 
-    // Обновленный конструктор: теперь мы передаем сюда еще и конфиг врага
-    public EnemyDeathState(EnemyAnimator enemyAnimator, EnemyMovement movement, Animator animator, Enemy_ScriptableObject config)
+    public override bool IsTerminal => true;
+
+    public EnemyDeathState(EnemyAnimator enemyAnimator, EnemyMovement movement, Animator animator, IEnemyArchetypeMetadata metadata)
     {
         _movement = movement;
         _enemyAnimator = enemyAnimator;
         _animator = animator;
-        _enemyConfig = config;
+        _archetypeMetadata = metadata;
     }
 
     public override void Enter()
@@ -53,15 +55,17 @@ public class EnemyDeathState : BehaviorForcedState
     {
         _isReplaced = true; // Защелкиваем предохранитель
 
+        GameObject dummyPrefab = _archetypeMetadata?.DummyPrefab;
+
         // Проверяем, назначен ли префаб куклы в конфиге
-        if (_enemyConfig.DummyPrefab != null)
+        if (dummyPrefab != null)
         {
             // Создаем мертвую куклу на месте живого паука
-            Object.Instantiate(_enemyConfig.DummyPrefab, _animator.transform.position, _animator.transform.rotation);
+            Object.Instantiate(dummyPrefab, _animator.transform.position, _animator.transform.rotation);
         }
         else
         {
-            Debug.LogWarning("RagdollPrefab не назначен в Enemy_ScriptableObject!");
+            Debug.LogWarning("RagdollPrefab не назначен в конфиге врага!");
         }
 
         // Удаляем живого паука из игры

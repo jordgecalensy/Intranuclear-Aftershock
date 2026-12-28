@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Failsafe.Enemies;
 using Failsafe.Scripts.SaveSystem;
 using UnityEngine;
 using VContainer;
@@ -49,8 +50,8 @@ namespace Failsafe.GameSceneServices.SpawnSystem
         private List<SpawnCandidate> _spawnCandidates = new List<SpawnCandidate>();
         private readonly Dictionary<string, SpawnCandidate> _candidatesByArchetypeId =
             new Dictionary<string, SpawnCandidate>(StringComparer.Ordinal);
-        private readonly Dictionary<string, Enemy_ScriptableObject> _configsByArchetypeId =
-            new Dictionary<string, Enemy_ScriptableObject>(StringComparer.Ordinal);
+        private readonly Dictionary<string, IEnemyArchetypeMetadata> _configsByArchetypeId =
+            new Dictionary<string, IEnemyArchetypeMetadata>(StringComparer.Ordinal);
 
         private bool OnDelay => _lastSpawnCheckAt + _spawnCheckDelay > Time.time;
         private float _spawnCheckDelay = 1;
@@ -115,7 +116,7 @@ namespace Failsafe.GameSceneServices.SpawnSystem
                         $"Enemy archetype '{archetypeId}' has no prefab."));
             }
 
-            if (candidate.EnemyConfig == null)
+            if (candidate.ArchetypeMetadata == null)
             {
                 throw new InvalidOperationException(
                     RunSaveLog.Format(
@@ -138,7 +139,7 @@ namespace Failsafe.GameSceneServices.SpawnSystem
                 return;
             }
 
-            if (!TryRegisterEnemyConfig(candidate.EnemyConfig, out string configError))
+            if (!TryRegisterEnemyConfig(candidate.ArchetypeMetadata, out string configError))
             {
                 throw new InvalidOperationException(
                     RunSaveLog.Format(RunSaveLog.Enemy, configError));
@@ -243,7 +244,7 @@ namespace Failsafe.GameSceneServices.SpawnSystem
 
             if (!_configsByArchetypeId.TryGetValue(
                     normalizedArchetypeId,
-                    out Enemy_ScriptableObject enemyConfig))
+                    out IEnemyArchetypeMetadata enemyConfig))
             {
                 if (!TryFindRegisteredEnemyConfig(
                         normalizedArchetypeId,
@@ -357,7 +358,7 @@ namespace Failsafe.GameSceneServices.SpawnSystem
 
         private bool TryFindRegisteredEnemyConfig(
             string archetypeId,
-            out Enemy_ScriptableObject enemyConfig,
+            out IEnemyArchetypeMetadata enemyConfig,
             out string error)
         {
             foreach (EnemyRuntimeEntry entry in _enemyRuntimeRegistry.Entries)
@@ -366,12 +367,12 @@ namespace Failsafe.GameSceneServices.SpawnSystem
                         entry.ArchetypeId,
                         archetypeId,
                         StringComparison.Ordinal) ||
-                    entry.EnemyConfig == null)
+                    entry.ArchetypeMetadata == null)
                 {
                     continue;
                 }
 
-                enemyConfig = entry.EnemyConfig;
+                enemyConfig = entry.ArchetypeMetadata;
                 if (!TryRegisterEnemyConfig(enemyConfig, out error))
                 {
                     enemyConfig = null;
@@ -387,7 +388,7 @@ namespace Failsafe.GameSceneServices.SpawnSystem
         }
 
         private bool TryRegisterEnemyConfig(
-            Enemy_ScriptableObject enemyConfig,
+            IEnemyArchetypeMetadata enemyConfig,
             out string error)
         {
             if (enemyConfig == null)
@@ -400,13 +401,13 @@ namespace Failsafe.GameSceneServices.SpawnSystem
             if (string.IsNullOrWhiteSpace(archetypeId))
             {
                 error =
-                    $"Enemy config '{enemyConfig.name}' has no persistence archetype ID.";
+                    $"Enemy config '{enemyConfig.ConfigName}' has no persistence archetype ID.";
                 return false;
             }
 
             if (_configsByArchetypeId.TryGetValue(
                     archetypeId,
-                    out Enemy_ScriptableObject existing))
+                    out IEnemyArchetypeMetadata existing))
             {
                 if (!ReferenceEquals(existing, enemyConfig))
                 {

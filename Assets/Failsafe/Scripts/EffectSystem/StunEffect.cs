@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Failsafe.PlayerMovements;
+using Failsafe.Scripts.EffectSystem.Targets;
 using UnityEngine;
 
 namespace Failsafe.Scripts.EffectSystem
@@ -7,7 +8,7 @@ namespace Failsafe.Scripts.EffectSystem
     public class StunEffect : Effect, IReapplicableEffect, IRegisteredStatusEffect
     {
         private readonly StatusEffectState _state;
-        private readonly Enemy _enemy;
+        private readonly IDisableableAgent _disableableAgent;
         private readonly PlayerControlBlocker _playerControlBlocker;
         private readonly GameObject _source;
 
@@ -25,7 +26,7 @@ namespace Failsafe.Scripts.EffectSystem
 
         public StunEffect(
             StatusEffectState state,
-            Enemy enemy,
+            IDisableableAgent disableableAgent,
             PlayerControlBlocker playerControlBlocker,
             float duration,
             GameObject source,
@@ -37,7 +38,7 @@ namespace Failsafe.Scripts.EffectSystem
             float immunityDurationOnEnd)
         {
             _state = state;
-            _enemy = enemy;
+            _disableableAgent = disableableAgent;
             _playerControlBlocker = playerControlBlocker;
             _source = source;
 
@@ -106,8 +107,8 @@ namespace Failsafe.Scripts.EffectSystem
 
             _duration = (Time.time - StarteAt) + reapplied._duration;
 
-            if (_disableEnemyState && _enemy != null)
-                _enemy.DisableState(reapplied._duration);
+            if (reapplied._disableEnemyState && reapplied._disableableAgent != null)
+                reapplied._disableableAgent.DisableAgent(reapplied._duration);
 
             if (_blockPlayerControls && _playerControlBlocker != null)
             {
@@ -124,10 +125,10 @@ namespace Failsafe.Scripts.EffectSystem
             if (!_disableEnemyState)
                 return;
 
-            if (_enemy == null)
+            if (_disableableAgent == null)
                 return;
 
-            _enemy.DisableState(_duration);
+            _disableableAgent.DisableAgent(_duration);
         }
 
         private void ApplyPlayerStun()

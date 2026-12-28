@@ -9,6 +9,7 @@ namespace Failsafe.Scripts.SaveSystem
         public const string Player = "player";
         public const string Inventory = "inventory";
         public const string Enemies = "enemies";
+        public const string Nemesis = "nemesis";
     }
 
     public interface IRunSaveParticipant

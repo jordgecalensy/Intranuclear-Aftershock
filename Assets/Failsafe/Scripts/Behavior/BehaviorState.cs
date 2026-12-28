@@ -10,15 +10,30 @@ public abstract class BehaviorState
     public event Action OnEnter;
     public event Action OnExit;
     private List<Transition> _transitions = new List<Transition>();
+
     /// <summary>
-    /// Добавить переход к другому состоянию
+    /// Если true, принудительные переходы (<see cref="BehaviorStateMachine.ForseChangeState{T}"/>) не могут покинуть это состояние.
+    /// </summary>
+    public virtual bool IsTerminal => false;
+
+    /// <summary>
+    /// Добавить переход к другому состоянию.
+    /// Более высокий приоритет проверяется раньше; при равном приоритете сохраняется порядок добавления.
     /// </summary>
     /// <param name="to">Новое состояние</param>
     /// <param name="condition">Условие перехода</param>
     /// <param name="action">Действие, выполняемое во время смены состояния</param>
-    public void AddTransition(BehaviorState to, Func<bool> condition, Action action = null)
+    /// <param name="priority">Приоритет перехода (по умолчанию 0)</param>
+    public void AddTransition(BehaviorState to, Func<bool> condition, Action action = null, int priority = 0)
     {
-        _transitions.Add(new Transition(this, to, condition, action));
+        var transition = new Transition(this, to, condition, action, priority);
+        int insertIndex = _transitions.Count;
+        while (insertIndex > 0 && _transitions[insertIndex - 1].Priority < priority)
+        {
+            insertIndex--;
+        }
+
+        _transitions.Insert(insertIndex, transition);
     }
 
     /// <summary>
@@ -83,13 +98,18 @@ public abstract class BehaviorState
         /// Действие, выполняемое при переходе в следующее состояние
         /// </summary>
         public readonly Action ActionOnStateChange;
+        /// <summary>
+        /// Приоритет проверки перехода (больше — выше приоритет)
+        /// </summary>
+        public readonly int Priority;
 
-        public Transition(BehaviorState current, BehaviorState next, Func<bool> condition, Action action = null)
+        public Transition(BehaviorState current, BehaviorState next, Func<bool> condition, Action action = null, int priority = 0)
         {
             Current = current;
             Next = next;
             Condition = condition;
             ActionOnStateChange = action;
+            Priority = priority;
         }
     }
 }
