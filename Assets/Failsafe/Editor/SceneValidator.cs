@@ -180,10 +180,10 @@ namespace Failsafe.Editor
             if (!placed)
                 Report(owner, "Враги", "Нет PlacedEnemySaveIdentity. Враг не попадёт в сохранение расставленных врагов.", true);
 
-            if (enemy.EnemyConfig == null)
-                Report(owner, "Враги", "Назначьте Enemy Config.");
-            else if (placed && string.IsNullOrWhiteSpace(enemy.EnemyConfig.PersistenceArchetypeId))
-                Report(owner, "Враги", "В Enemy Config пустой Persistence Archetype ID.");
+            if (enemy.ArchetypeConfig == null)
+                Report(owner, "Враги", "Назначьте Enemy Archetype Config.");
+            else if (placed && string.IsNullOrWhiteSpace(enemy.ArchetypeConfig.PersistenceArchetypeId))
+                Report(owner, "Враги", "В Enemy Archetype Config пустой Persistence Archetype ID.");
 
             if (!owner.TryGetComponent<EnemyLifetimeScope>(out var scope))
             {
