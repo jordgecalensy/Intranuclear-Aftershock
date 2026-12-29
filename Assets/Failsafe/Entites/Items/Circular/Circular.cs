@@ -14,6 +14,7 @@ public class Circular : IUsable, ITickable
     private IEffectApplicationService _effects;
     private InputHandler _inputHandler;
     private Animator _animator;
+    private ParticleSystem _particle;
 
     private bool _parseItemWorked = false;
 
@@ -57,6 +58,8 @@ public class Circular : IUsable, ITickable
             _animator.SetBool(_isCircularAttackingId, false);
             SoundUtils3D.SetParameter(_item.gameObject, _angleToolState, 1f);
             SoundUtils3D.Stop(_item.gameObject.transform.GetChild(0).gameObject);
+            if (_particle.isPlaying)
+                _particle.Stop();
         }
 
         SoundUtils3D.SetParameter(_item.gameObject, _angleToolSpeed, _durationWork / 3);
@@ -72,8 +75,15 @@ public class Circular : IUsable, ITickable
         if (hit.collider == null) 
         {
             SoundUtils3D.Stop(_item.gameObject.transform.GetChild(0).gameObject);
+            if (_particle.isPlaying)
+                _particle.Stop();
             return;
         }
+        if (!_particle.isPlaying)
+        {
+            _particle.Play();
+        }
+        
         SoundUtils3D.Play(_item.gameObject.transform.GetChild(0).gameObject, _item.ItemData.UseSFX);
 
         if (_effects == null)
@@ -132,6 +142,7 @@ public class Circular : IUsable, ITickable
     public void ParseItem(Item item_object)
     {
         _item = item_object;
+        _particle = _item.gameObject.transform.GetChild(1)?.GetComponent<ParticleSystem>();
         _parseItemWorked = true;
     }
     public void GetItemUseDelays(out float startDelay, out float useDelay, out float startAltUseDelay, out float altUseDelay)
