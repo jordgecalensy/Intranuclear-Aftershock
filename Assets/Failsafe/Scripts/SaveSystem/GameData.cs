@@ -97,6 +97,7 @@ namespace Failsafe.Scripts.SaveSystem
         public List<QuestStateData> quests = new List<QuestStateData>();
         public FloorStateData floor = new FloorStateData();
         public List<EnemyStateData> enemies = new List<EnemyStateData>();
+        public NemesisStateData nemesis = new NemesisStateData();
 
         public void EnsureInitialized()
         {
@@ -117,6 +118,9 @@ namespace Failsafe.Scripts.SaveSystem
 
             if (enemies == null)
                 enemies = new List<EnemyStateData>();
+
+            if (nemesis == null)
+                nemesis = new NemesisStateData();
 
             engineer.EnsureInitialized();
             inventory.EnsureInitialized();
@@ -141,7 +145,8 @@ namespace Failsafe.Scripts.SaveSystem
                 engineer = engineer.DeepCopy(),
                 player = player.DeepCopy(),
                 inventory = inventory.DeepCopy(),
-                floor = floor.DeepCopy()
+                floor = floor.DeepCopy(),
+                nemesis = nemesis.DeepCopy()
             };
 
             for (int i = 0; i < quests.Count; i++)
@@ -377,6 +382,24 @@ namespace Failsafe.Scripts.SaveSystem
         public EnemyStateData DeepCopy()
         {
             return (EnemyStateData)MemberwiseClone();
+        }
+    }
+
+    [Serializable]
+    public sealed class NemesisStateData
+    {
+        public bool hasState;
+        public float graceElapsedSeconds;
+        public int provocationCount;
+        public bool isHuntMode;
+        public bool isPermanentlyBurnedOut;
+        public bool hasCooldownState;
+        public float reconCooldownRemaining;
+        public float huntReturnTimer;
+
+        public NemesisStateData DeepCopy()
+        {
+            return (NemesisStateData)MemberwiseClone();
         }
     }
 

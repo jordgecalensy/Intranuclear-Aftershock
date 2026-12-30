@@ -131,7 +131,7 @@ public class DebugManager : MonoBehaviour
                 GUI.color = Color.white;
 
                 // Используем null-conditional оператор (?.) для безопасности
-                GUILayout.Label($"State: {enemy.currentState?.GetType().Name ?? "None"}");
+                GUILayout.Label($"State: {enemy.CurrentState?.GetType().Name ?? "None"}");
                 
                 if (enemy.Health != null)
                     GUILayout.Label($"HP: {enemy.Health.CurrentHealth}/{enemy.Health.MaxHealth}");

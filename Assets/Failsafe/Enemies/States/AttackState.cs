@@ -1,38 +1,71 @@
+using Failsafe.Enemies.Sensors;
 using Failsafe.Scripts.Damage;
 using Failsafe.Scripts.Damage.Implementation;
 using UnityEngine;
+
+public readonly struct RangedAttackSettings
+{
+    public readonly float AttackRangeMax;
+    public readonly float AttackDelay;
+    public readonly float AttackDuration;
+    public readonly float AttackCooldown;
+    public readonly bool RequireVision;
+
+    public RangedAttackSettings(
+        float attackRangeMax,
+        float attackDelay,
+        float attackDuration,
+        float attackCooldown,
+        bool requireVision = true)
+    {
+        AttackRangeMax = attackRangeMax;
+        AttackDelay = attackDelay;
+        AttackDuration = attackDuration;
+        AttackCooldown = attackCooldown;
+        RequireVision = requireVision;
+    }
+}
 
 public class AttackState : BehaviorState
 {
     private enum Phase { Delay, Attack, Cooldown } 
     
-    private Sensor[] _sensors;
-    private Transform _transform;
-    private Transform _target;
-    private Transform _targetPoint;
-    private Enemy_ScriptableObject _enemyConfig;
-    private EnemyMovement _movement;
-    private EnemyAnimator _enemyAnimator;
+    private readonly Transform _transform;
+    private readonly RangedAttackSettings _settings;
+    private readonly EnemyMovement _movement;
+    private readonly EnemyAnimator _enemyAnimator;
+    private readonly TargetTracker _targetTracker;
     private WeaponController _weaponController; 
 
+    private Vector3? _targetAimPosition;
     private Phase _phase = Phase.Delay;
     private float _phaseTimer = 0f;
     private float _distanceToPlayer;
     private bool _wasReloading;
 
-    public AttackState(Sensor[] sensors, Transform currentTransform, EnemyMovement movement,
-        EnemyAnimator enemyAnimator, Enemy_ScriptableObject enemyConfig)
+    private float AttackRangeMax => _settings.AttackRangeMax;
+    private float AttackDelay => _settings.AttackDelay;
+    private float AttackDuration => _settings.AttackDuration;
+    private float AttackCooldown => _settings.AttackCooldown;
+    private bool RequireVision => _settings.RequireVision;
+
+    public AttackState(
+        TargetTracker targetTracker,
+        Transform currentTransform,
+        EnemyMovement movement,
+        EnemyAnimator enemyAnimator,
+        RangedAttackSettings settings)
     {
-        _sensors = sensors;
+        _targetTracker = targetTracker;
         _transform = currentTransform;
         _movement = movement;
         _enemyAnimator = enemyAnimator;
-        _enemyConfig = enemyConfig;
+        _settings = settings;
     }
 
     public bool PlayerOutOfAttackRange()
     {
-        return _phase == Phase.Delay && (_targetPoint == null || _distanceToPlayer > _enemyConfig.AttackRangeMax);
+        return _phase == Phase.Delay && (!_targetAimPosition.HasValue || _distanceToPlayer > AttackRangeMax);
     }
 
     public override void Enter()
@@ -47,7 +80,6 @@ public class AttackState : BehaviorState
         _phase = Phase.Delay;
         _phaseTimer = 0f;
         
-        // Защита при входе, если пушка уже в процессе перезарядки
         if (_weaponController != null && _weaponController.IsReloading)
         {
             _wasReloading = true;
@@ -62,13 +94,10 @@ public class AttackState : BehaviorState
 
     public override void Update()
     {
-        // 1. ПЕРВЫМ ДЕЛОМ ВСЕГДА обновляем зрение, чтобы машина состояний не сломалась!
         UpdateTargetFromSensors();
 
-        // 2. Узнаем, идет ли сейчас перезарядка
         bool isReloading = _weaponController != null && _weaponController.IsReloading;
 
-        // 3. Логика во время перезарядки (стоим, крутим анимацию и смотрим)
         if (isReloading)
         {
             if (!_wasReloading) 
@@ -77,53 +106,48 @@ public class AttackState : BehaviorState
                 _wasReloading = true;
             }
             
-            // Если видим игрока, провожаем его взглядом, пока заряжаем пушку
-            if (_targetPoint != null) 
-                _movement.LookAt(_targetPoint.position);
+            if (_targetAimPosition.HasValue)
+                _movement.LookAt(_targetAimPosition.Value);
             
-            // Выходим отсюда, не прерывая перезарядку
             return; 
         }
 
-        // 4. Успешно перезарядились - возвращаемся в боевую стойку
         if (_wasReloading)
         {
             _enemyAnimator.StartAttacking();
             _wasReloading = false;
         }
 
-        // 5. Проверка потери цели (срабатывает только если мы НЕ перезаряжаемся)
-        if (_targetPoint == null || _distanceToPlayer > _enemyConfig.AttackRangeMax)
+        if (!_targetAimPosition.HasValue || _distanceToPlayer > AttackRangeMax)
         {
             CancelCombatToDelay();
             return;
         }
 
-        // 6. Обычная фаза боя
         _phaseTimer += Time.deltaTime;
-        _movement.LookAt(_targetPoint.position);
+        Vector3 aimPosition = _targetAimPosition.Value;
+        _movement.LookAt(aimPosition);
 
         switch (_phase)
         {
             case Phase.Delay:
-                if (_phaseTimer >= _enemyConfig.AttackDelay) EnterAttackPhase();
+                if (_phaseTimer >= AttackDelay) EnterAttackPhase();
                 break;
 
             case Phase.Attack:
                 if (_weaponController != null)
                 {
-                    if (_weaponController.TryShoot(_targetPoint.position))
+                    if (_weaponController.TryShoot(aimPosition))
                     {
-                        // Дергаем курок только для НЕ-лазерного оружия
                         if (!_weaponController.weaponStrategy.isContinuousFire)
                             _enemyAnimator.PlayAttackTrigger();
                     }
                 }
-                if (_phaseTimer >= _enemyConfig.AttackDuration) EnterCooldownPhase();
+                if (_phaseTimer >= AttackDuration) EnterCooldownPhase();
                 break;
 
             case Phase.Cooldown:
-                if (_phaseTimer >= _enemyConfig.AttackCooldown) EnterDelayPhase();
+                if (_phaseTimer >= AttackCooldown) EnterDelayPhase();
                 break;
         }
     }
@@ -171,24 +195,20 @@ public class AttackState : BehaviorState
 
     private void UpdateTargetFromSensors()
     {
-        VisualSensor visual = null;
-        for (int i = 0; i < _sensors.Length; i++)
+        _targetTracker.Refresh();
+        if (_targetTracker.TryGetAttackTarget(RequireVision, out _, out Vector3 aimPos, out _))
         {
-            if (_sensors[i] is VisualSensor v && v.IsActivated()) { visual = v; break; }
+            _targetAimPosition = aimPos;
+            _distanceToPlayer = Vector3.Distance(_transform.position, aimPos);
+            return;
         }
 
-        if (visual == null) { ResetTargetLock(); _distanceToPlayer = float.PositiveInfinity; return; }
-
-        _target = visual.Target;
-        _targetPoint = visual.GetBestVisiblePointWithChestOverride();
-
-        if (_targetPoint == null) { _distanceToPlayer = float.PositiveInfinity; return; }
-        
-        _distanceToPlayer = Vector3.Distance(_transform.position, _targetPoint.position);
+        ResetTargetLock();
+        _distanceToPlayer = float.PositiveInfinity;
     }
 
     private void ResetTargetLock()
     {
-        _targetPoint = null; 
+        _targetAimPosition = null;
     }
 }

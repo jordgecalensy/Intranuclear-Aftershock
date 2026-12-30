@@ -1,4 +1,4 @@
-using Failsafe.Player.View;
+using Failsafe.Scripts.EffectSystem;
 using UnityEngine;
 
 public sealed class BorzoiFlashGrenade : BaseGrеnadeObject
@@ -16,29 +16,10 @@ public sealed class BorzoiFlashGrenade : BaseGrеnadeObject
             return;
 
         _detonated = true;
-        var player = FindFirstObjectByType<PlayerView>();
-        if (player != null && player.PlayerCamera != null &&
-            player.PlayerCamera.TryGetComponent(out Camera camera) &&
-            camera.isActiveAndEnabled && !PlayerScreenScript.IsCameraFullScreen && IsInView(camera))
-        {
-            if (!camera.TryGetComponent(out BorzoiFlashEffect effect))
-                effect = camera.gameObject.AddComponent<BorzoiFlashEffect>();
-
-            effect.Play(_duration);
-        }
+        Vector3 origin = transform.position;
+        FlashbangUtility.TryFlashPlayerCamera(origin, _radius, _duration);
+        FlashbangUtility.NotifyFlashTargets(origin, _radius, _duration);
 
         Destroy(gameObject);
-    }
-
-    private bool IsInView(Camera camera)
-    {
-        Vector3 position = transform.position;
-        if ((position - camera.transform.position).sqrMagnitude > _radius * _radius)
-            return false;
-
-        Vector3 viewportPoint = camera.WorldToViewportPoint(position);
-        return viewportPoint.z > 0f &&
-            viewportPoint.x >= 0f && viewportPoint.x <= 1f &&
-            viewportPoint.y >= 0f && viewportPoint.y <= 1f;
     }
 }

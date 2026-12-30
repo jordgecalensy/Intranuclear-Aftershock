@@ -66,7 +66,7 @@ public class VisualSensor : Sensor
             return false;
 
         Ray ray = new Ray(EyePosition, dirToPoint.normalized);
-        if (Physics.Raycast(ray, out var hit, Distance, ~_ignoreLayer))
+        if (Physics.Raycast(ray, out var hit, Distance, ~_ignoreLayer, QueryTriggerInteraction.Ignore))
         {
             return hit.transform == Target || hit.transform.IsChildOf(Target);
         }
@@ -95,7 +95,7 @@ public class VisualSensor : Sensor
             return 0f;
 
         _rayToPlayer = new Ray(EyePosition, direction);
-        if (Physics.Raycast(_rayToPlayer, out var hit, Distance, ~_ignoreLayer))
+        if (Physics.Raycast(_rayToPlayer, out var hit, Distance, ~_ignoreLayer, QueryTriggerInteraction.Ignore))
         {
             if (hit.transform == Target || hit.transform.IsChildOf(Target))
             {
@@ -228,7 +228,7 @@ public class VisualSensor : Sensor
         Vector3 direction = (targetPosition - EyePosition).normalized;
         _attackRaySize = new Vector3(_rayWidth / 2, _rayHeight / 2, 1);
 
-        if (Physics.BoxCast(EyePosition, _attackRaySize, direction, out var hit, Quaternion.LookRotation(direction), Mathf.Infinity, ~_ignoreLayer))
+        if (Physics.BoxCast(EyePosition, _attackRaySize, direction, out var hit, Quaternion.LookRotation(direction), Mathf.Infinity, ~_ignoreLayer, QueryTriggerInteraction.Ignore))
         {
             if (hit.transform == Target || hit.transform.IsChildOf(Target))
             {

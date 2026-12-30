@@ -1,0 +1,78 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 853b2d3b56495784ba083d07b4fc2b9b, type: 3}
+  m_Name: NemesisConfig
+  m_EditorClassIdentifier: 
+  InitialLockoutSeconds: 300
+  ReconVisitCooldownSeconds: 45
+  ProvocationsBeforeHunt: 2
+  TransformImmediatelyOnFinalProvocation: 0
+  HuntReturnIntervalMin: 25
+  HuntReturnIntervalMax: 45
+  ReconSpawnMinDistance: 11
+  ReconSpawnMaxDistance: 18
+  AmbushSpawnMinDistance: 5
+  AmbushSpawnMaxDistance: 8.5
+  ObstructionMask:
+    serializedVersion: 2
+    m_Bits: 4865
+  StalkDurationMin: 30
+  StalkDurationMax: 50
+  PreferredStalkDistance: 14
+  StalkCloseSpeed: 0.74
+  OffscreenCatchUpSpeed: 4.5
+  StalkCloakAmount: 0.84
+  OffscreenRelocateCloakAmount: 0.97
+  CoverSearchRadius: 26
+  CoverMinPlayerDistance: 10.5
+  CoverMaxPlayerDistance: 24
+  CoverRelocateInterval: 8.5
+  HeadEyeHeight: 2.02
+  EnableIntelBeacon: 1
+  IntelScanDelaySeconds: 12
+  IntelPingIntervalSeconds: 6
+  IntelMaxRange: 45
+  IntelMaxRecipients: 1
+  IntelRequireNavMeshPath: 1
+  GazeDetectionMaxDistance: 30
+  GazeFocusHalfAngle: 9
+  GazeNoticeHalfAngle: 14
+  GazeNoticeConfirmSeconds: 0.55
+  EvadeStealthDuration: 4.5
+  GazeSecondsBeforeFlashCharge: 1.6
+  GazeDecayRate: 1.1
+  CloseProximityFlashDistance: 5
+  FlashChargeAnimSpeed: 2.1
+  FlashFireAnimSpeed: 1.4
+  FlashBlindRadius: 28
+  FlashBlindDuration: 2.8
+  FlashRequireLineOfSight: 1
+  HuntChaseDuration: 30
+  HuntChaseSpeed: 5.6
+  AmbushTransformSpeed: 1.25
+  AmbushUncloakDuration: 0.45
+  ImpaleRange: 3.15
+  ImpaleHitReach: 2.9
+  ImpaleDamage: 200
+  SlashComboRange: 2.25
+  SlashHitReach: 2.35
+  SlashComboHitDamage: 200
+  AttackCooldown: 2.5
+  AttackMoveSpeedMultiplier: 0.92
+  AttackStopDistance: 1.55
+  AttackAnimSpeed: 1.1
+  ImpaleHitEffects: {fileID: 0}
+  SlashHitEffects: {fileID: 0}
+  EmpCloakDisableDuration: 5
+  BurnoutDespawnDelay: 0.6
+  WalkStalkBaseSpeed: 0.74
+  RunChaseBaseSpeed: 3.16

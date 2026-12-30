@@ -19,7 +19,6 @@ namespace Failsafe.Enemies.Tests
         private NavMeshAgent _agent;
         private EnemyMovement _movement;
         private EnemyLinkTraverser _traverser;
-        private Enemy_ScriptableObject _config;
         private float _previousCaptureDeltaTime;
 
         [UnitySetUp]
@@ -42,8 +41,6 @@ namespace Failsafe.Enemies.Tests
                 _navMesh.Remove();
             if (_data != null)
                 Object.DestroyImmediate(_data);
-            if (_config != null)
-                Object.DestroyImmediate(_config);
             yield return new ExitPlayMode();
         }
 
@@ -474,10 +471,8 @@ namespace Failsafe.Enemies.Tests
 
         private PatrolState CreatePatrol(Transform[] markers, float speed)
         {
-            _config = ScriptableObject.CreateInstance<Enemy_ScriptableObject>();
-            _config.PatrolingSpeed = speed;
-            return new PatrolState(new Sensor[0], _agent.transform, null, _movement,
-                null, _agent, _config, markers, _traverser);
+            return new PatrolState(_agent.transform, null, _movement,
+                null, _agent, speed, 2f, markers, _traverser);
         }
 
         private static int NextManualIndex(PatrolState patrol)
