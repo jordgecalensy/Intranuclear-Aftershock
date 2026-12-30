@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 
 [Serializable]
@@ -59,6 +60,11 @@ public abstract class PowerNode : MonoBehaviour
                 continue;
             if (Neighbors.ContainsKey(connectedDirection))
             {
+                if (Neighbors[connectedDirection] == null)
+                {
+                    Debug.Log(gameObject);
+                    return;
+                }
                 Neighbors[connectedDirection].ReceivePower(connectedDirection);
             }
         }

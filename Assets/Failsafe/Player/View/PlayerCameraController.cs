@@ -14,7 +14,7 @@ namespace Failsafe.Player
         private readonly Transform _playerRigHead;
         private readonly Transform _playerModelHead;
         private readonly PlayerCameraPoseOverride _poseOverride;
-        private Vector3 _initialCameraOffset;
+        private readonly Vector3 _localCameraOffset;
 
         public PlayerCameraController(
             PlayerView playerView,
@@ -25,7 +25,9 @@ namespace Failsafe.Player
             _playerModelHead = playerView.PlayerModelHead;
             _poseOverride = poseOverride ??
                 throw new ArgumentNullException(nameof(poseOverride));
-            _initialCameraOffset = _playerCamera.position - _playerModelHead.position;
+            // The rig rotation already includes the player's spawn orientation.
+            _localCameraOffset = playerView.PlayerTransform.InverseTransformDirection(
+                _playerCamera.position - _playerModelHead.position);
         }
 
         public void LateTick()
@@ -39,7 +41,7 @@ namespace Failsafe.Player
             }
 
             _playerCamera.localRotation = _playerRigHead.localRotation;
-            _playerCamera.position = _playerModelHead.position + _playerRigHead.rotation * _initialCameraOffset;
+            _playerCamera.position = _playerModelHead.position + _playerRigHead.rotation * _localCameraOffset;
         }
     }
 }

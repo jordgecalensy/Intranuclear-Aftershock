@@ -24,6 +24,9 @@ public class ZoomEffect : MonoBehaviour
 
     void Update()
     {
+        if (_controlBlocker != null && _controlBlocker.IsLockedBy(PlayerControlLockIds.TerminalOpened))
+            return;
+
         // Считаем "зажата ли кнопка" прямо в апдейте
         bool zoomBlocked =
             _controlBlocker != null &&

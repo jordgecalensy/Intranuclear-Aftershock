@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Failsafe.Scripts.Damage;
 using UnityEngine;
 
 namespace Failsafe.Scripts.EffectSystem
@@ -57,46 +58,51 @@ namespace Failsafe.Scripts.EffectSystem
             if (effects == null || maxTargets <= 0)
                 return;
 
-            _seenTargets.Clear();
+            float contactDps = ResolveContactDps(
+                tier,
+                weakContactDps,
+                mediumContactDps,
+                strongContactDps);
+            bool applyContact = contactEffects != null && contactDps > 0f;
+            bool applyBurn = burnEffects != null && tier != FireAreaAdvanced.Tier.Weak;
+            if (!applyContact && !applyBurn)
+                return;
 
+            float burnIntensity = tier == FireAreaAdvanced.Tier.Medium
+                ? mediumDotIntensity
+                : strongDotIntensity;
+            float burnPower = dotDpsPerIntensity * burnIntensity;
+
+            _seenTargets.Clear();
             int count = Physics.OverlapSphereNonAlloc(
                 center,
                 Mathf.Max(0f, radius),
                 _colliders,
                 targetMask,
                 QueryTriggerInteraction.Collide);
-            float contactDps = ResolveContactDps(
-                tier,
-                weakContactDps,
-                mediumContactDps,
-                strongContactDps);
             int processed = 0;
 
             for (int i = 0; i < count && processed < maxTargets; i++)
             {
                 Collider targetCollider = _colliders[i];
-                Transform targetRoot =
-                    ColliderTargetResolver.ResolveRoot(targetCollider);
+                Transform targetRoot = ColliderTargetResolver.ResolveRoot(targetCollider);
+                if (targetRoot == null)
+                    continue;
 
-                if (targetRoot == null || !_seenTargets.Add(targetRoot))
+                // Static breakables may share a scene root with walls and other props.
+                if (targetCollider.attachedRigidbody == null &&
+                    targetCollider.GetComponentInParent<IDamageable>() is Component owner)
+                    targetRoot = owner.transform;
+
+                if (!_seenTargets.Add(targetRoot))
                     continue;
 
                 processed++;
-                ApplyContactEffect(
-                    effects,
-                    contactEffects,
-                    targetCollider,
-                    targetRoot,
-                    contactDps * interval);
-                ApplyBurnEffect(
-                    effects,
-                    burnEffects,
-                    targetCollider,
-                    targetRoot,
-                    tier,
-                    dotDpsPerIntensity,
-                    mediumDotIntensity,
-                    strongDotIntensity);
+                if (applyContact)
+                    ApplyEffect(effects, contactEffects, targetCollider, targetRoot, contactDps * interval);
+
+                if (applyBurn)
+                    ApplyEffect(effects, burnEffects, targetCollider, targetRoot, burnPower);
             }
         }
 
@@ -106,47 +112,19 @@ namespace Failsafe.Scripts.EffectSystem
             Array.Clear(_colliders, 0, _colliders.Length);
         }
 
-        private void ApplyContactEffect(
+        private void ApplyEffect(
             IEffectApplicationService effects,
             EffectBundle bundle,
             Collider targetCollider,
             Transform targetRoot,
             float power)
         {
-            if (bundle == null || power <= 0f)
-                return;
-
             EffectContext context = ContactEffectContextFactory.Create(
                 _source,
                 targetCollider,
                 targetRoot,
-                power);
-            effects.Apply(bundle, context);
-        }
-
-        private void ApplyBurnEffect(
-            IEffectApplicationService effects,
-            EffectBundle bundle,
-            Collider targetCollider,
-            Transform targetRoot,
-            FireAreaAdvanced.Tier tier,
-            float dpsPerIntensity,
-            float mediumIntensity,
-            float strongIntensity)
-        {
-            if (bundle == null || tier == FireAreaAdvanced.Tier.Weak)
-                return;
-
-            float tierIntensity = tier == FireAreaAdvanced.Tier.Medium
-                ? mediumIntensity
-                : strongIntensity;
-            float power = dpsPerIntensity * tierIntensity;
-
-            EffectContext context = ContactEffectContextFactory.Create(
-                _source,
-                targetCollider,
-                targetRoot,
-                power);
+                power,
+                restrictDamageToContact: true);
             effects.Apply(bundle, context);
         }
 

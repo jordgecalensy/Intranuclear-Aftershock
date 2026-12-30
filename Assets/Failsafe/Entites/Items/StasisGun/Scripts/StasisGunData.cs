@@ -6,20 +6,24 @@ using UnityEngine;
     menuName = "ScriptableObjects/Entities/Items/StasisGunData")]
 public class StasisGunData : ScriptableObject
 {
-    [Header("Legacy")]
-    public float StasisDuration;
+    [Header("Projectile")]
+    [Tooltip("Assign a prefab with Projectile on its root object.")]
+    public Projectile ProjectilePrefab;
+    [Min(0.01f), Tooltip("Flight speed in Unity units per second.")]
+    public float ProjectileSpeed = 20f;
 
-    public float FireRate;
-    public int ChargeAmountMax;
+    // Kept for legacy scripts. The current gun reads these settings from ItemData and its effects.
+    [HideInInspector] public float StasisDuration;
+    [HideInInspector] public float FireRate;
+    [HideInInspector] public int ChargeAmountMax;
 
-    [Header("Effects")]
-    public EffectBundle DefaultModeEffects;
-    public EffectBundle AlternativeModeEffects;
+    [HideInInspector] public EffectBundle DefaultModeEffects;
+    [HideInInspector] public EffectBundle AlternativeModeEffects;
 
-    public float StartUseDelay;
-    public float UseDelay;
+    [HideInInspector] public float StartUseDelay;
+    [HideInInspector] public float UseDelay;
 
-    public FMODUnity.EventReference GunshotSFX;
-    public FMODUnity.EventReference EmptyShotSFX;
-    public FMODUnity.EventReference ModeSwitchSFX;
+    [HideInInspector] public FMODUnity.EventReference GunshotSFX;
+    [HideInInspector] public FMODUnity.EventReference EmptyShotSFX;
+    [HideInInspector] public FMODUnity.EventReference ModeSwitchSFX;
 }

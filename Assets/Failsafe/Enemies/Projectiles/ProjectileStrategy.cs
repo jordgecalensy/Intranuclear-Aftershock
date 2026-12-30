@@ -43,33 +43,18 @@ public class ProjectileStrategy : WeaponStrategy
         if (direction.sqrMagnitude <= 0.0001f)
             direction = controller.firePoint.forward;
 
-        Quaternion rotation = Quaternion.LookRotation(direction.normalized);
-        GameObject projectileObject = Instantiate(projectilePrefab, startPosition, rotation);
-
-        Projectile projectile = projectileObject.GetComponent<Projectile>();
-
-        if (projectile == null)
+        if (!projectilePrefab.TryGetComponent<Projectile>(out var prefab) ||
+            !ProjectileSpawner.CanSpawn(prefab, stats.projectileSpeed))
         {
-            Debug.LogError(
-                $"[{nameof(ProjectileStrategy)}] Projectile prefab must contain Projectile component.",
-                projectilePrefab);
-
-            Destroy(projectileObject);
+            Debug.LogError("[ProjectileStrategy] Check root Projectile component and speed.", projectilePrefab);
             return false;
         }
 
-        projectile.Initialize(
-            stats.projectileSpeed,
-            stats.range,
-            stats.hitMask,
-            stats.damage,
-            stats.hitForce,
-            _flightFieldRadius,
-            _flightFieldImpulse,
-            controller.gameObject,
-            impactEffects,
-            _impactPhysicsEffects,
-            controller.Effects);
+        ProjectileSpawner.Spawn(prefab, startPosition, direction,
+            stats.projectileSpeed, stats.range, stats.hitMask,
+            controller.gameObject, impactEffects, controller.Effects,
+            power: stats.damage, impactForce: stats.hitForce, impactPhysicsEffects: _impactPhysicsEffects,
+            flightFieldRadius: _flightFieldRadius, flightFieldImpulse: _flightFieldImpulse);
 
         return true;
     }

@@ -4,24 +4,24 @@ using Cysharp.Threading.Tasks;
 using Failsafe.Music;
 using Failsafe.Scripts.SaveSystem;
 using Failsafe.UI.MainMenuNew;
+using Failsafe.UI.Terminal;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Utilities;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.Video;
 using VContainer;
 
 public class MainMenu : MonoBehaviour
 {
-    private const string PrologueProgressKey = "PrologueProgress";
     private const string BeforeSelectionFile = "BeforeSelection.mp4";
     private const string AfterSelectionFile = "AfterSelection.mp4";
     private const float VideoStartupTimeout = 20f;
 
     private enum Screen { Title, Main, Profiles, Settings, Loading, Prologue, Selection }
-    private enum PrologueProgress { Unseen, SelectionReached, Completed }
     private enum ProloguePlayback { Opening, Ending, CreditsOpening, CreditsEnding }
 
     [SerializeField] private Canvas _canvas;
@@ -44,6 +44,7 @@ public class MainMenu : MonoBehaviour
     [SerializeField] private Texture2D _logo;
     [SerializeField] private Texture2D _scanlines;
     [SerializeField] private LoadingTipPool _loadingTips;
+    [SerializeField, Min(0f)] private float _gameplayFadeSeconds = 0.65f;
 
     private static bool _titleDismissed;
     private IRunSessionCoordinator _runs;
@@ -68,9 +69,6 @@ public class MainMenu : MonoBehaviour
     private bool _preloadStarted;
     private int _titleDismissedFrame = -1;
     private float _videoDeadline;
-
-    private PrologueProgress Progress =>
-        (PrologueProgress)PlayerPrefs.GetInt(PrologueProgressKey, (int)PrologueProgress.Unseen);
 
     private bool IsCreditsPlayback => _playback is ProloguePlayback.CreditsOpening or ProloguePlayback.CreditsEnding;
 
@@ -253,12 +251,6 @@ public class MainMenu : MonoBehaviour
 
     private void BeginNewRun()
     {
-        if (Progress != PrologueProgress.Unseen)
-        {
-            ShowEngineerSelection();
-            return;
-        }
-
         PreparePrologue(ProloguePlayback.Opening);
     }
 
@@ -273,10 +265,7 @@ public class MainMenu : MonoBehaviour
 
     private void OnEngineerConfirmed()
     {
-        if (Progress == PrologueProgress.Completed)
-            EnterGameplayAsync(false).Forget();
-        else
-            PreparePrologue(ProloguePlayback.Ending);
+        PreparePrologue(ProloguePlayback.Ending);
     }
 
     public void PlayCredits()
@@ -298,12 +287,41 @@ public class MainMenu : MonoBehaviour
             _current = Screen.Loading;
         }
 
-        RunSaveOperationResult result = resume
-            ? await _runs.ContinueRunAsync()
-            : await _runs.StartNewRunAsync();
+        // Cover the new scene before its first render, keeping the loading panel visible until then.
+        float duration = _gameplayFadeSeconds;
+        ScreenFadeView fade = null;
+        void CoverScene(Scene scene, LoadSceneMode mode)
+        {
+            if (mode != LoadSceneMode.Single)
+                return;
 
-        if (result.Succeeded)
-            return;
+            SceneManager.sceneLoaded -= CoverScene;
+            if (duration > 0f)
+                fade = ScreenFadeView.Create(1f);
+        }
+
+        RunSaveOperationResult result;
+        SceneManager.sceneLoaded += CoverScene;
+        try
+        {
+            result = resume
+                ? await _runs.ContinueRunAsync()
+                : await _runs.StartNewRunAsync();
+
+            if (result.Succeeded)
+            {
+                await UniTask.NextFrame();
+                if (fade != null)
+                    await fade.FadeTo(0f, duration).ToUniTask(cancellationToken: fade.destroyCancellationToken);
+                return;
+            }
+        }
+        finally
+        {
+            SceneManager.sceneLoaded -= CoverScene;
+            if (fade != null)
+                Destroy(fade.gameObject);
+        }
 
         RunSaveLog.Error(RunSaveLog.Menu, result.Error);
         if (this != null)
@@ -374,7 +392,7 @@ public class MainMenu : MonoBehaviour
         _waitingForVideo = false;
         player.sendFrameReadyEvents = false;
         _current = Screen.Prologue;
-        _screens.ShowVideo(player.texture);
+        _screens.ShowVideo(player.texture, !IsCreditsPlayback);
 
         if (_playback != ProloguePlayback.Ending || _preloadStarted)
             return;
@@ -404,11 +422,7 @@ public class MainMenu : MonoBehaviour
             return;
         }
 
-        bool ending = _playback == ProloguePlayback.Ending;
-        PlayerPrefs.SetInt(PrologueProgressKey,
-            (int)(ending ? PrologueProgress.Completed : PrologueProgress.SelectionReached));
-        PlayerPrefs.Save();
-        if (ending)
+        if (_playback == ProloguePlayback.Ending)
             EnterGameplayAsync(false).Forget();
         else
             ShowEngineerSelection();
@@ -541,6 +555,14 @@ public class MainMenu : MonoBehaviour
         _screens.Tick();
         if (_waitingForVideo && Time.unscaledTime >= _videoDeadline)
             OnVideoError(_video, "Timed out preparing the prologue video.");
+
+        if (_current == Screen.Prologue && !IsCreditsPlayback && !_screens.ModalVisible &&
+            (Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
+             Gamepad.current?.startButton.wasPressedThisFrame == true))
+        {
+            OnVideoEnded(_video);
+            return;
+        }
 
         bool backPressed = Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
             Gamepad.current?.buttonEast.wasPressedThisFrame == true;

@@ -11,7 +11,8 @@ namespace Failsafe.Scripts.EffectSystem
             GameObject source,
             Collider targetCollider,
             Transform targetRoot,
-            float power)
+            float power,
+            bool restrictDamageToContact = false)
         {
             Vector3 sourcePosition = source != null
                 ? source.transform.position
@@ -45,7 +46,8 @@ namespace Failsafe.Scripts.EffectSystem
                 point,
                 Vector3.up,
                 direction,
-                power);
+                power,
+                restrictDamageToContact: restrictDamageToContact);
         }
     }
 }

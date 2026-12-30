@@ -1,31 +1,20 @@
 ﻿using Failsafe.Scripts.EffectSystem;
 using UnityEngine;
+using VContainer;
 using VContainer.Unity;
 
 namespace Failsafe.Items
 {
-    public class StasisGun : IUsable, ITickable
+    [DisallowMultipleComponent, RequireComponent(typeof(Item))]
+    public sealed class StasisGun : MonoBehaviour, IUsable
     {
-        private readonly Camera _playerCam;
-        private readonly IEffectApplicationService _effects;
+        [SerializeField] private StasisGunData _config;
+        [SerializeField] private Transform _muzzlePoint;
 
+        private Camera _playerCam;
+        private IEffectApplicationService _effects;
         private Item _item;
         private bool _isDefaultMode = true;
-        private float _fireRateTimer;
-
-        public StasisGun(
-            Camera playerCam,
-            IEffectApplicationService effects)
-        {
-            _playerCam = playerCam;
-            _effects = effects;
-        }
-
-        public void Tick()
-        {
-            if (_fireRateTimer > 0f)
-                _fireRateTimer -= Time.deltaTime;
-        }
 
         public ItemUseResult Use()
         {
@@ -55,7 +44,8 @@ namespace Failsafe.Items
         {
             _item = item_object;
             _isDefaultMode = true;
-            _fireRateTimer = 0f;
+            _playerCam = null;
+            _effects = null;
 
             if (_item == null)
                 return;
@@ -68,6 +58,14 @@ namespace Failsafe.Items
 
             if (_item.ItemData.Type != ItemType.StasisGun)
                 Debug.LogWarning($"[StasisGun] Item type is {_item.ItemData.Type}, expected StasisGun.", _item);
+
+            // ParseItem runs after the item is parented to the current holder.
+            var scope = GetComponentInParent<LifetimeScope>(true);
+            if (scope != null && scope.Container != null)
+            {
+                scope.Container.TryResolve(out _playerCam);
+                scope.Container.TryResolve(out _effects);
+            }
         }
 
         public void GetItemUseDelays(out float startDelay, out float useDelay, out float startAltUseDelay, out float altUseDelay)
@@ -82,16 +80,14 @@ namespace Failsafe.Items
             }
 
             startDelay = Mathf.Max(0f, _item.ItemData.StartUseDelay);
-            useDelay = Mathf.Max(0f, _item.ItemData.UseDelay);
+            // PlayerHandsSystem gates both the animation and the shot with this delay.
+            useDelay = Mathf.Max(0.01f, _item.ItemData.UseDelay);
             startAltUseDelay = Mathf.Max(0f, _item.ItemData.StartAltUseDelay);
             altUseDelay = Mathf.Max(0f, _item.ItemData.UseAltDelay);
         }
 
         private void TryShoot()
         {
-            if (_fireRateTimer > 0f)
-                return;
-
             if (_playerCam == null)
             {
                 Debug.LogError("[StasisGun] Player camera is null.");
@@ -105,6 +101,24 @@ namespace Failsafe.Items
             }
 
             ItemData data = _item.ItemData;
+            EffectBundle bundle = _isDefaultMode ? data.DefaultModeEffects : data.AlternativeModeEffects;
+            if (_muzzlePoint == null)
+            {
+                Debug.LogError("[StasisGun] Assign Muzzle Point on the gun prefab.", this);
+                return;
+            }
+
+            if (_config == null || !ProjectileSpawner.CanSpawn(_config.ProjectilePrefab, _config.ProjectileSpeed))
+            {
+                Debug.LogError("[StasisGun] Assign an active prefab with Projectile on its root and a positive speed in StasisGunData.", _config);
+                return;
+            }
+
+            if (bundle == null)
+            {
+                Debug.LogError("[StasisGun] Assign the current mode's effects in ItemData.", data);
+                return;
+            }
 
             if (data.UsesEnergy && !_item.TryUseEnergy())
             {
@@ -115,59 +129,22 @@ namespace Failsafe.Items
                 return;
             }
 
-            _fireRateTimer = Mathf.Max(0.01f, data.UseDelay);
-
             if (!data.UseSFX.IsNull)
                 SoundUtils3D.Play(_item.gameObject, data.UseSFX);
 
-            RaycastHit hit = Raycast(data);
-
-            if (hit.collider == null)
-                return;
-
-            EffectBundle bundle = _isDefaultMode
-                ? data.DefaultModeEffects
-                : data.AlternativeModeEffects;
-
-            if (bundle == null)
-            {
-                Debug.LogWarning("[StasisGun] EffectBundle is not assigned.", _item);
-                return;
-            }
-
-            Vector3 direction = hit.point - _playerCam.transform.position;
-
-            if (direction.sqrMagnitude <= 0.0001f)
-                direction = _playerCam.transform.forward;
-
-            direction.Normalize();
-
-            var context = new EffectContext(
-                _item.gameObject,
-                hit.collider,
-                hit.point,
-                hit.normal,
-                direction,
-                1f);
-
-            _effects.Apply(bundle, context);
-        }
-
-        private RaycastHit Raycast(ItemData data)
-        {
-            Ray ray = _playerCam.ScreenPointToRay(Input.mousePosition);
-
+            // The camera selects the aim point. Only the projectile applies stasis.
+            Transform cameraTransform = _playerCam.transform;
+            Ray ray = new Ray(cameraTransform.position, cameraTransform.forward);
             float range = Mathf.Max(0.1f, data.UseRange);
-            LayerMask mask = data.UseMask;
+            Vector3 target = Physics.Raycast(ray, out var hit, range, data.UseMask, QueryTriggerInteraction.Ignore)
+                ? hit.point : ray.GetPoint(range);
+            Vector3 origin = _muzzlePoint.position;
+            Vector3 direction = target - origin;
+            if (Vector3.Dot(direction, ray.direction) <= 0f)
+                direction = ray.direction;
 
-            if (Physics.Raycast(ray, out RaycastHit hit, range, mask))
-            {
-                global::Failsafe.Debugging.GameplayLog.Trace("[StasisGun] Object ahead: " + hit.collider.name);
-                return hit;
-            }
-
-            global::Failsafe.Debugging.GameplayLog.Trace("[StasisGun] No object!");
-            return default;
+            ProjectileSpawner.Spawn(_config.ProjectilePrefab, origin, direction,
+                _config.ProjectileSpeed, range, data.UseMask, _item.gameObject, bundle, _effects);
         }
 
         private static ItemUseResult HoldClickResult()

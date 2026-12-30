@@ -47,8 +47,15 @@ namespace Failsafe.Transport
 
         private void Start()
         {
+            if (_callOnStart)
+                CallArrival();
+        }
+
+        internal void CallArrival()
+        {
             // A returning passenger starts the train through TrainRideTransition.
-            if (!_callOnStart || FindAnyObjectByType<TrainRideTransition>() != null)
+            if (!isActiveAndEnabled || _train.State != TrainController.Phase.Waiting ||
+                FindAnyObjectByType<TrainRideTransition>() != null)
                 return;
 
             var scope = LifetimeScope.Find<PlayerLifetimeScope>(gameObject.scene);

@@ -1,4 +1,4 @@
-using Failsafe.Player;
+﻿using Failsafe.Player;
 using Failsafe.Player.UI;
 using Failsafe.PlayerMovements;
 using UnityEngine;
@@ -7,7 +7,7 @@ using VContainer.Unity;
 
 namespace Failsafe.UI.Curator
 {
-    [DisallowMultipleComponent]
+    //[DisallowMultipleComponent]
     public sealed class CuratorDialogueTrigger : MonoBehaviour
     {
         [SerializeField] private DialogueBundle _dialogue;

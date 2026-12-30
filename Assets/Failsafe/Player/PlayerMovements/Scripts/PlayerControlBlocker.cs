@@ -37,6 +37,7 @@ namespace Failsafe.PlayerMovements
         public const int TrainRide = 1010;
         public const int DebugMenu = 1011;
         public const int FreeCamera = 1012;
+        public const int TerminalOpened = 1013;
     }
 
     public class PlayerControlBlocker : MonoBehaviour

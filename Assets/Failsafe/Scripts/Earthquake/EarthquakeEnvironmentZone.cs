@@ -31,73 +31,22 @@ public class EarthquakeEnvironmentZone : MonoBehaviour
         _earthquakeEmitter = GetComponent<StudioEventEmitter>();
     }
 
-    private void OnTriggerEnter(Collider other)
-    {
-        RegisterObject(other);
-    }
-
-    private void OnTriggerStay(Collider other)
-    {
-        RegisterObject(other);
-    }
-
-    private void OnTriggerExit(Collider other)
-    {
-        if (MatchesLayer(other, _carryLayer))
-        {
-            Rigidbody rb = other.attachedRigidbody;
-            if (rb != null)
-                _carryObjects.Remove(rb);
-        }
-
-        if (MatchesLayer(other, _destructibleLayer))
-        {
-            _destructibleObjects.Remove(GetDestructibleObject(other));
-        }
-    }
-
     private void RegisterObject(Collider other)
     {
-        if (MatchesLayer(other, _carryLayer))
+        Rigidbody body = other.attachedRigidbody;
+        int layer = other.gameObject.layer;
+        int bodyLayer = body != null ? body.gameObject.layer : layer;
+
+        if (body != null && (layer == _carryLayer || bodyLayer == _carryLayer) &&
+            !_carryObjects.Contains(body))
+            _carryObjects.Add(body);
+
+        if (layer == _destructibleLayer || bodyLayer == _destructibleLayer)
         {
-            Rigidbody rb = other.attachedRigidbody;
-            if (rb != null && !_carryObjects.Contains(rb))
-            {
-                _carryObjects.Add(rb);
-                //Debug.Log($"[EarthquakeEnvironmentZone] Registered carry object: {rb.gameObject.name}");
-            }
+            GameObject target = body != null ? body.gameObject : other.gameObject;
+            if (!_destructibleObjects.Contains(target))
+                _destructibleObjects.Add(target);
         }
-
-        if (MatchesLayer(other, _destructibleLayer))
-        {
-            GameObject go = GetDestructibleObject(other);
-            if (!_destructibleObjects.Contains(go))
-            {
-                _destructibleObjects.Add(go);
-                //Debug.Log(
-                    //$"[EarthquakeEnvironmentZone] Registered destructible object: {go.name}. " +
-                    //$"Collider={other.gameObject.name}, Layer={LayerMask.LayerToName(go.layer)}");
-            }
-        }
-    }
-
-    private static bool MatchesLayer(Collider collider, int targetLayer)
-    {
-        if (collider.gameObject.layer == targetLayer)
-            return true;
-
-        if (collider.attachedRigidbody != null && collider.attachedRigidbody.gameObject.layer == targetLayer)
-            return true;
-
-        return collider.transform.gameObject.layer == targetLayer;
-    }
-
-    private static GameObject GetDestructibleObject(Collider collider)
-    {
-        if (collider.attachedRigidbody != null)
-            return collider.attachedRigidbody.gameObject;
-
-        return collider.transform.gameObject;
     }
 
     public void CleanupNulls()
@@ -117,8 +66,7 @@ public class EarthquakeEnvironmentZone : MonoBehaviour
 
     public void RefreshObjects()
     {
-        CleanupNulls();
-
+        // The effect requests a fresh snapshot only when it needs one.
         _carryObjects.Clear();
         _destructibleObjects.Clear();
 
@@ -143,11 +91,11 @@ public class EarthquakeEnvironmentZone : MonoBehaviour
             for (int hitIndex = 0; hitIndex < hitCount; hitIndex++)
             {
                 Collider hit = _overlapResults[hitIndex];
+                _overlapResults[hitIndex] = null;
                 if (hit == null || hit.transform.IsChildOf(transform))
                     continue;
 
                 RegisterObject(hit);
-                _overlapResults[hitIndex] = null;
             }
         }
     }
