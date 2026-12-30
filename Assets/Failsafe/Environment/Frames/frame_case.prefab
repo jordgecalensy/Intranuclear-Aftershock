@@ -183,7 +183,6 @@ GameObject:
   m_Component:
   - component: {fileID: 883478872139968935}
   - component: {fileID: 6248066189115769808}
-  - component: {fileID: 3429955202141163347}
   m_Layer: 19
   m_Name: frame_case
   m_TagString: Untagged
@@ -233,33 +232,6 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 2.2673702, y: 1.0900517, z: 1.1262007}
   m_Center: {x: 0.022713423, y: 0.6985645, z: -0.0003554225}
---- !u!54 &3429955202141163347
-Rigidbody:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 507059539414575901}
-  serializedVersion: 4
-  m_Mass: 3
-  m_Drag: 0
-  m_AngularDrag: 0.05
-  m_CenterOfMass: {x: 0, y: 0, z: 0}
-  m_InertiaTensor: {x: 1, y: 1, z: 1}
-  m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ImplicitCom: 1
-  m_ImplicitTensor: 1
-  m_UseGravity: 1
-  m_IsKinematic: 0
-  m_Interpolate: 0
-  m_Constraints: 0
-  m_CollisionDetection: 0
 --- !u!1 &2232539738239862861
 GameObject:
   m_ObjectHideFlags: 0
@@ -444,7 +416,6 @@ GameObject:
   - component: {fileID: 2679847738626953622}
   - component: {fileID: 4059021195889519324}
   - component: {fileID: 2639769898556629622}
-  - component: {fileID: 1444175380728725167}
   m_Layer: 19
   m_Name: Cube.110
   m_TagString: Untagged
@@ -520,28 +491,6 @@ MeshRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 0
   m_AdditionalVertexStreams: {fileID: 0}
---- !u!64 &1444175380728725167
-MeshCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7195311840271216230}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 5
-  m_Convex: 0
-  m_CookingOptions: 30
-  m_Mesh: {fileID: 5421806910081223689, guid: 23605580ed5022e439a454f2d3e3e60d, type: 3}
 --- !u!1 &8133385035243376040
 GameObject:
   m_ObjectHideFlags: 0
