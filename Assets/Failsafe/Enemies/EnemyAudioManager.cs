@@ -54,7 +54,7 @@ public abstract class EnemyAudioManagerBase : MonoBehaviour
     {
         if (eventRef.IsNull) return;
         EventInstance instance = RuntimeManager.CreateInstance(eventRef);
-        RuntimeManager.AttachInstanceToGameObject(instance, transform, _rb);
+        RuntimeManager.AttachInstanceToGameObject(instance, gameObject, _rb);
         configure?.Invoke(instance);
         instance.start();
         instance.release();

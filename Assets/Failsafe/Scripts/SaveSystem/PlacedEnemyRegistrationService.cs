@@ -6,17 +6,24 @@ namespace Failsafe.Scripts.SaveSystem
     public sealed class PlacedEnemyRegistrationService : IStartable
     {
         private readonly EnemyRuntimeRegistry _registry;
+        private bool _registered;
 
         public PlacedEnemyRegistrationService(EnemyRuntimeRegistry registry)
         {
             _registry = registry;
         }
 
-        public void Start()
+        public void Start() => EnsureRegistered();
+
+        public void EnsureRegistered()
         {
+            if (_registered)
+                return;
+
+            // Inactive scene variants have no built EnemyLifetimeScope or injected health.
             PlacedEnemySaveIdentity[] identities =
                 Object.FindObjectsByType<PlacedEnemySaveIdentity>(
-                    FindObjectsInactive.Include,
+                    FindObjectsInactive.Exclude,
                     FindObjectsSortMode.None);
 
             for (int i = 0; i < identities.Length; i++)
@@ -32,12 +39,13 @@ namespace Failsafe.Scripts.SaveSystem
             }
 
             WarnAboutUnregisteredSceneEnemies();
+            _registered = true;
         }
 
         private static void WarnAboutUnregisteredSceneEnemies()
         {
             Enemy[] enemies = Object.FindObjectsByType<Enemy>(
-                FindObjectsInactive.Include,
+                FindObjectsInactive.Exclude,
                 FindObjectsSortMode.None);
 
             for (int i = 0; i < enemies.Length; i++)

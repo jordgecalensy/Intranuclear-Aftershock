@@ -140,10 +140,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: 'kiko:
-
-    Crisnaiten, write what you want here, but for now you need
-    to make a new font asset in English in order to write in Russian.'
+  m_text: '-'
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: d96e38b5b006b17488517f5094b65a5a, type: 2}
   m_sharedMaterial: {fileID: -6193325658347869940, guid: d96e38b5b006b17488517f5094b65a5a, type: 2}
@@ -3535,11 +3532,15 @@ MonoBehaviour:
   cameraScript:
   - {fileID: 0}
   - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
   cameraIndexText: {fileID: 4434657639294487479}
   cameraDisplay: {fileID: 6676835543142926489}
   screenWidth: 1920
   screenHeight: 1080
   cameraConsole: {fileID: 2383896475296683014}
+  previewDistance: 12
 --- !u!1 &2995931371799801314
 GameObject:
   m_ObjectHideFlags: 0
@@ -10001,7 +10002,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: 18197f05273aa95409aeb869b65df85e, type: 3}
       propertyPath: m_LocalScale.x
-      value: 1.2
+      value: 1.2000003
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 18197f05273aa95409aeb869b65df85e, type: 3}
       propertyPath: m_LocalScale.y
@@ -10009,19 +10010,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 18197f05273aa95409aeb869b65df85e, type: 3}
       propertyPath: m_LocalScale.z
-      value: 1.2
+      value: 1.2000003
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 18197f05273aa95409aeb869b65df85e, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 60.45
+      value: -33.038208
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 18197f05273aa95409aeb869b65df85e, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -3.753
+      value: -6.097
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 18197f05273aa95409aeb869b65df85e, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 122.6
+      value: 82.81999
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 18197f05273aa95409aeb869b65df85e, type: 3}
       propertyPath: m_LocalRotation.w

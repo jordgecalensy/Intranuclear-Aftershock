@@ -241,7 +241,7 @@ namespace Failsafe.Scripts.EffectSystem
             if (signalManager != null)
                 return true;
 
-            signalManager = UnityEngine.Object.FindObjectOfType<SignalManager>();
+            signalManager = UnityEngine.Object.FindFirstObjectByType<SignalManager>();
 
             if (signalManager != null)
                 return true;

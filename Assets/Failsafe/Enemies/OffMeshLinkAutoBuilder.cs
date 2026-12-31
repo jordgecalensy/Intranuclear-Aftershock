@@ -95,7 +95,7 @@ public class OffMeshLinkAutoBuilder : MonoBehaviour
             _finalAgentID = NavMesh.GetSettingsByIndex(0).agentTypeID;
         }
 
-        Ledge[] allLedges = FindObjectsOfType<Ledge>();
+        Ledge[] allLedges = FindObjectsByType<Ledge>(UnityEngine.FindObjectsSortMode.InstanceID);
         if (allLedges == null || allLedges.Length == 0)
         {
             Debug.LogWarning("[LedgeLinkGenerator] В сцене не найдено ни одного объекта с компонентом 'Ledge'.", this);

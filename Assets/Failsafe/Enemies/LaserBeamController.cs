@@ -28,6 +28,8 @@ public class LaserBeamController : MonoBehaviour
     private Transform _origin;
     private Transform _target;
     private bool _initialized;
+    private Vector3 _initialLocalScale = Vector3.one;
+    private bool _hasCapturedInitialScale;
 
     private Vector3 _smoothedAimPoint;
     private Vector3 _aimVelocity;
@@ -45,22 +47,56 @@ public class LaserBeamController : MonoBehaviour
     public Vector3 CurrentDirection => _currentDirection;
     public Vector3 CurrentEndPoint => _currentEndPoint;
 
+    private void Awake()
+    {
+        CaptureInitialScaleIfNeeded();
+    }
+
     public void Initialize(Transform origin, Transform target)
     {
+        CaptureInitialScaleIfNeeded();
+
         _origin = origin;
         _target = target;
         _initialized = (_origin != null && _target != null);
 
+        Vector3 initialDirection = Vector3.forward;
         if (_initialized)
         {
             _smoothedAimPoint = _target.position;
             _aimVelocity = Vector3.zero;
+
+            Vector3 toTarget = _smoothedAimPoint - _origin.position;
+            initialDirection = toTarget.sqrMagnitude >= 1e-8f ? toTarget.normalized : _origin.forward;
+            if (initialDirection.sqrMagnitude < 1e-8f)
+                initialDirection = Vector3.forward;
+            _currentDirection = initialDirection;
         }
 
         RefreshRaycastMask();
 
         if (parentToOrigin && _origin != null)
-            transform.SetParent(_origin, worldPositionStays: true);
+        {
+            Vector3 parentScale = _origin.lossyScale;
+            if (IsApproximatelyUniformScale(parentScale))
+            {
+                transform.SetParent(_origin, worldPositionStays: false);
+                transform.localScale = ComputeCompensatedLocalScale(_initialLocalScale, parentScale);
+            }
+            else
+            {
+                transform.SetParent(null, worldPositionStays: false);
+                transform.localScale = _initialLocalScale;
+            }
+
+            transform.position = _origin.position;
+            transform.rotation = Quaternion.LookRotation(initialDirection, Vector3.up);
+        }
+        else if (_origin != null)
+        {
+            transform.position = _origin.position;
+            transform.rotation = Quaternion.LookRotation(initialDirection, Vector3.up);
+        }
 
         if (vfx == null)
             vfx = GetComponent<VisualEffect>();
@@ -258,6 +294,36 @@ public class LaserBeamController : MonoBehaviour
             return mask;
 
         return mask | (1 << layer);
+    }
+
+    private void CaptureInitialScaleIfNeeded()
+    {
+        if (_hasCapturedInitialScale)
+            return;
+
+        _initialLocalScale = transform.localScale;
+        _hasCapturedInitialScale = true;
+    }
+
+    public static bool IsApproximatelyUniformScale(Vector3 scale, float relativeTolerance = 0.01f)
+    {
+        float ax = Mathf.Abs(scale.x);
+        float ay = Mathf.Abs(scale.y);
+        float az = Mathf.Abs(scale.z);
+        float maxAxis = Mathf.Max(ax, Mathf.Max(ay, az));
+        if (maxAxis < 1e-5f)
+            return false;
+
+        float minAxis = Mathf.Min(ax, Mathf.Min(ay, az));
+        return (maxAxis - minAxis) <= maxAxis * Mathf.Max(0f, relativeTolerance);
+    }
+
+    public static Vector3 ComputeCompensatedLocalScale(Vector3 desiredWorldScale, Vector3 parentLossyScale)
+    {
+        return new Vector3(
+            Mathf.Abs(parentLossyScale.x) > 1e-5f ? desiredWorldScale.x / parentLossyScale.x : desiredWorldScale.x,
+            Mathf.Abs(parentLossyScale.y) > 1e-5f ? desiredWorldScale.y / parentLossyScale.y : desiredWorldScale.y,
+            Mathf.Abs(parentLossyScale.z) > 1e-5f ? desiredWorldScale.z / parentLossyScale.z : desiredWorldScale.z);
     }
 
     private void OnValidate()

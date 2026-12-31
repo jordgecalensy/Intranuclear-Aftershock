@@ -277,7 +277,7 @@ public class Projectile : MonoBehaviour
             return;
 
         _flybyInstance = RuntimeManager.CreateInstance(_flybySound);
-        RuntimeManager.AttachInstanceToGameObject(_flybyInstance, transform);
+        RuntimeManager.AttachInstanceToGameObject(_flybyInstance, gameObject);
         _flybyInstance.start();
     }
 

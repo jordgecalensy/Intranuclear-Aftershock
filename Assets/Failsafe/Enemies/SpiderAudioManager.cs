@@ -71,8 +71,8 @@ public class SpiderAudioManager : EnemyAudioManagerBase
 
     private void StartSpiderLoops()
     {
-        if (!_voice.VoiceLoop.IsNull) { _spiderVoiceLoop = RuntimeManager.CreateInstance(_voice.VoiceLoop); RuntimeManager.AttachInstanceToGameObject(_spiderVoiceLoop, transform, _rb); _spiderVoiceLoop.start(); }
-        if (!_voice.FanNoiseLoop.IsNull) { _spiderFanLoop = RuntimeManager.CreateInstance(_voice.FanNoiseLoop); RuntimeManager.AttachInstanceToGameObject(_spiderFanLoop, transform, _rb); _spiderFanLoop.start(); }
+        if (!_voice.VoiceLoop.IsNull) { _spiderVoiceLoop = RuntimeManager.CreateInstance(_voice.VoiceLoop); RuntimeManager.AttachInstanceToGameObject(_spiderVoiceLoop, gameObject, _rb); _spiderVoiceLoop.start(); }
+        if (!_voice.FanNoiseLoop.IsNull) { _spiderFanLoop = RuntimeManager.CreateInstance(_voice.FanNoiseLoop); RuntimeManager.AttachInstanceToGameObject(_spiderFanLoop, gameObject, _rb); _spiderFanLoop.start(); }
     }
 
     private void StopSpiderLoops()

@@ -19,6 +19,7 @@ namespace Failsafe.Scripts.SaveSystem
         private const int EnemyRestoreOrder = 400;
 
         private readonly EnemyRuntimeRegistry _enemyRegistry;
+        private readonly PlacedEnemyRegistrationService _placedEnemies;
         private readonly IEnemySpawnSystem _spawnSystem;
         private readonly RunSaveParticipantRegistry _participantRegistry;
 
@@ -29,9 +30,11 @@ namespace Failsafe.Scripts.SaveSystem
 
         public EnemyRunSaveParticipant(
             EnemyRuntimeRegistry enemyRegistry,
+            PlacedEnemyRegistrationService placedEnemies,
             IEnemySpawnSystem spawnSystem,
             RunSaveParticipantRegistry participantRegistry)
         {
+            _placedEnemies = placedEnemies ?? throw new ArgumentNullException(nameof(placedEnemies));
             _enemyRegistry =
                 enemyRegistry ?? throw new ArgumentNullException(nameof(enemyRegistry));
             _spawnSystem =
@@ -60,6 +63,8 @@ namespace Failsafe.Scripts.SaveSystem
             if (checkpoint == null)
                 throw new ArgumentNullException(nameof(checkpoint));
 
+            // Scene activation may finish before VContainer dispatches IStartable.
+            _placedEnemies.EnsureRegistered();
             List<EnemyStateData> states = new List<EnemyStateData>();
             HashSet<string> instanceIds =
                 new HashSet<string>(StringComparer.Ordinal);

@@ -32,7 +32,7 @@ public class MusicZone : MonoBehaviour
 
     private void Start()
     {
-        zoneManager = FindObjectOfType<MusicZoneManager>();
+        zoneManager = FindFirstObjectByType<MusicZoneManager>();
         if (zoneManager == null)
         {
             Debug.LogError("[MusicZone] MusicZoneManager не найден на сцене!");
