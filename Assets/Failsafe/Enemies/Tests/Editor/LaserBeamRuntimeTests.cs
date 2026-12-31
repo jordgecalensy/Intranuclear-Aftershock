@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -6,6 +7,20 @@ namespace Failsafe.Enemies.Tests
     [TestFixture]
     public sealed class LaserBeamRuntimeTests
     {
+        private readonly List<UnityEngine.Object> _created = new();
+
+        [TearDown]
+        public void TearDown()
+        {
+            for (int i = _created.Count - 1; i >= 0; i--)
+            {
+                if (_created[i] != null)
+                    UnityEngine.Object.DestroyImmediate(_created[i]);
+            }
+
+            _created.Clear();
+        }
+
         [Test]
         public void SmoothAimPoint_LagsBehindMovingTargetAndConverges()
         {
@@ -83,5 +98,50 @@ namespace Failsafe.Enemies.Tests
                 Is.EqualTo(Vector3.zero));
         }
 
+        [Test]
+        public void Initialize_UnderRotatedScaledRigOrigin_PreservesWorldScaleAndInitialAimDirection()
+        {
+            // Mirrors Walker's Patrol_Bot_1_Rig (scale 100, rot -90 X) rotated 90 deg around Y in world.
+            GameObject root = Track(new GameObject("WalkerMockRoot"));
+            root.transform.position = new Vector3(4f, 0f, -2f);
+            root.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+
+            GameObject rig = Track(new GameObject("Patrol_Bot_1_Rig"));
+            rig.transform.SetParent(root.transform, false);
+            rig.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            rig.transform.localScale = Vector3.one * 100f;
+
+            GameObject origin = Track(new GameObject("Laser_Origin"));
+            origin.transform.SetParent(rig.transform, false);
+            origin.transform.localPosition = new Vector3(0f, -0.0044f, 0.0201f);
+            origin.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+
+            GameObject target = Track(new GameObject("Target"));
+            target.transform.position = origin.transform.position + new Vector3(8f, -1.5f, 2f);
+
+            GameObject beamObj = Track(new GameObject("LaserBeamTest"));
+            beamObj.transform.position = origin.transform.position;
+            beamObj.transform.rotation = Quaternion.identity;
+            beamObj.transform.localScale = new Vector3(1f, 0.1f, 0.1f);
+            LaserBeamController controller = beamObj.AddComponent<LaserBeamController>();
+
+            controller.Initialize(origin.transform, target.transform);
+
+            Vector3 expectedDir = (target.transform.position - origin.transform.position).normalized;
+            Assert.That(beamObj.transform.parent, Is.SameAs(origin.transform));
+            Assert.That(Vector3.Distance(beamObj.transform.position, origin.transform.position), Is.LessThan(0.001f));
+            Assert.That(Vector3.Dot(beamObj.transform.forward, expectedDir), Is.GreaterThan(0.999f));
+
+            // Critical: localScale must stay (0.01, 0.001, 0.001) so world lossyScale is (1, 0.1, 0.1), NOT axis-swapped!
+            Assert.That(beamObj.transform.lossyScale.x, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(beamObj.transform.lossyScale.y, Is.EqualTo(0.1f).Within(0.001f));
+            Assert.That(beamObj.transform.lossyScale.z, Is.EqualTo(0.1f).Within(0.001f));
+        }
+
+        private T Track<T>(T obj) where T : UnityEngine.Object
+        {
+            _created.Add(obj);
+            return obj;
+        }
     }
 }

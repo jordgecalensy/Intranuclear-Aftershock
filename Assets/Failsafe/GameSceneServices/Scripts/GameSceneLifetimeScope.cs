@@ -45,7 +45,7 @@ namespace Failsafe.GameSceneServices
 
             builder.RegisterComponentInHierarchy<SignalManager>();
 
-            builder.RegisterEntryPoint<PlacedEnemyRegistrationService>(Lifetime.Scoped);
+            builder.RegisterEntryPoint<PlacedEnemyRegistrationService>(Lifetime.Scoped).AsSelf();
 
             builder.RegisterEntryPoint<EnemySpawnSystem>()
                 .As<IEnemySpawnSystem>()

@@ -236,9 +236,6 @@ GameObject:
   - component: {fileID: 374109433352817470}
   - component: {fileID: 374109433352817471}
   - component: {fileID: 5564961472655603788}
-  - component: {fileID: 3587987712684801882}
-  - component: {fileID: -2348027190149931829}
-  - component: {fileID: 1172725467090908563}
   m_Layer: 0
   m_Name: Player_02
   m_TagString: Player
@@ -307,71 +304,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   dist: 1.5
---- !u!114 &3587987712684801882
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 374109433352817464}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9eb8b993b2ff8da46b45361c0630c6e5, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
---- !u!114 &-2348027190149931829
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 374109433352817464}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 730f90c08b87f51498c9dc4048cd4091, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  footstepEvent:
-    Guid:
-      Data1: -1050583892
-      Data2: 1246083191
-      Data3: -1439842664
-      Data4: 1628696724
-    Path: event:/SFX/Footstep
-  stepInterval: 0.8
---- !u!114 &1172725467090908563
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 374109433352817464}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: c693af0863caad6469b8e7790b6fa8ef, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  _movementParametrs:
-    rid: 2287994984642642028
-  _inputActionAsset: {fileID: -944628639613478452, guid: 1f09f2f8cfa351946a2c010bb9946270, type: 3}
-  _coyoteTime: 0.1
-  references:
-    version: 2
-    RefIds:
-    - rid: 2287994984642642028
-      type: {class: PlayerMovementParametrs, ns: , asm: Assembly-CSharp}
-      data:
-        walkSpeed: 8
-        runSpeed: 15
-        crouchSpeed: 3
-        crouchHeight: 0.5
-        slideSpeed: 12
-        slideHeight: 0.3
-        maxSlideTime: 1
-        minSlideTime: 0.5
-        jumpForce: 20
-        jumpForceFade: 30
-        gravityForce: 8
 --- !u!1 &374109433356125759
 GameObject:
   m_ObjectHideFlags: 0

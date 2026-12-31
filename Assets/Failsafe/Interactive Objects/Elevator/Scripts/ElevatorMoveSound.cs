@@ -52,7 +52,7 @@ public class ElevatorMoveSound : MonoBehaviour
         StopLoopImmediate();
 
         _loopInstance = RuntimeManager.CreateInstance(_loop);
-        RuntimeManager.AttachInstanceToGameObject(_loopInstance, transform, _rb);
+        RuntimeManager.AttachInstanceToGameObject(_loopInstance, gameObject, _rb);
         _loopInstance.start();
     }
 

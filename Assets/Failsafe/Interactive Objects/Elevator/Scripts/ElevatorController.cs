@@ -10,7 +10,8 @@ public class ElevatorController : MonoBehaviour
 
     [SerializeField] private bool _isPowered;
     [SerializeField] private float _speed = 2.0f;
-    [SerializeField] private int _startFloor;
+    [Tooltip("One-based floor. Zero keeps the authored position of a moving panel at its first stop.")]
+    [SerializeField, Min(0)] private int _startFloor;
     [SerializeField] private Transform[] _points;
     [SerializeField] private bool _loop;
 
@@ -22,8 +23,19 @@ public class ElevatorController : MonoBehaviour
 
     void Start()
     {
-        _startFloor--;
-        _pointIndex = _startFloor;
+        if (_points == null || _points.Length == 0 ||
+            _startFloor < 0 || _startFloor > _points.Length ||
+            Array.Exists(_points, point => point == null))
+        {
+            Debug.LogError($"Invalid elevator route or start floor on '{name}'.", this);
+            enabled = false;
+            return;
+        }
+
+        if (_startFloor == 0)
+            return;
+
+        _pointIndex = _startFloor - 1;
         transform.position = _points[_pointIndex].position;
     }
 
@@ -62,7 +74,7 @@ public class ElevatorController : MonoBehaviour
     {
         if (!_isPowered) return;
         if (_canMove) return;
-        if (_pointIndex == _points.Length - 1) return;
+        if (!isActiveAndEnabled || _pointIndex >= _points.Length - 1) return;
 
         global::Failsafe.Debugging.GameplayLog.Trace("Elevator moving up");
         _pointIndex++;
@@ -72,7 +84,7 @@ public class ElevatorController : MonoBehaviour
     {
         if (!_isPowered) return;
         if (_canMove) return;
-        if (_pointIndex == 0) return;
+        if (!isActiveAndEnabled || _pointIndex == 0) return;
 
         global::Failsafe.Debugging.GameplayLog.Trace("Elevator moving down");
         _pointIndex--;
@@ -82,6 +94,7 @@ public class ElevatorController : MonoBehaviour
     {
         if (!_isPowered) return;
         if (_canMove) return;
+        if (!isActiveAndEnabled || floorNumber < 0 || floorNumber >= _points.Length) return;
         if (_pointIndex == floorNumber) return;
 
         global::Failsafe.Debugging.GameplayLog.Trace("Elevator calling");

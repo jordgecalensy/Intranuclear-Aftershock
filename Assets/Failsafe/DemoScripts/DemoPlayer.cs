@@ -9,7 +9,8 @@ public class DemoPlayer : MonoBehaviour
     public float mouseSensY = 100f;
     public float moveSpeed = 10f;
 
-    public new Transform camera;
+    [UnityEngine.Serialization.FormerlySerializedAs("camera")]
+    public Transform cameraTransform;
     private float yRot = 0f;
     private Rigidbody rb;
     public CharacterController cc;
@@ -41,7 +42,7 @@ public class DemoPlayer : MonoBehaviour
         yRot = Mathf.Clamp(yRot, -90f, 90f);
 
         this.transform.Rotate(Vector3.up * mouseX);
-        camera.transform.localRotation = Quaternion.AngleAxis(yRot, Vector3.left);
+        cameraTransform.localRotation = Quaternion.AngleAxis(yRot, Vector3.left);
 
 
         float x = Input.GetAxis("Horizontal");

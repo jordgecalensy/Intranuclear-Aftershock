@@ -75,10 +75,10 @@ public class WalkerAudioManager : EnemyAudioManagerBase
 
     // --- Логика Лазера и Сканнера (Вызывать из StateMachine) ---
 
-    public void StartScannerLoop() { if (!IsPlaying(_scannerLoop)) { _scannerLoop = RuntimeManager.CreateInstance(_idle.ScannerLoop); RuntimeManager.AttachInstanceToGameObject(_scannerLoop, transform, _rb); _scannerLoop.start(); } }
+    public void StartScannerLoop() { if (!IsPlaying(_scannerLoop)) { _scannerLoop = RuntimeManager.CreateInstance(_idle.ScannerLoop); RuntimeManager.AttachInstanceToGameObject(_scannerLoop, gameObject, _rb); _scannerLoop.start(); } }
     public void StopScannerLoop() { if (_scannerLoop.isValid()) { _scannerLoop.stop(FMOD.Studio.STOP_MODE.ALLOWFADEOUT); _scannerLoop.release(); } }
 
-    public void StartLaserLoop() { StopLaserLoop(); _laserLoop = RuntimeManager.CreateInstance(_combat.LaserShotLoop); RuntimeManager.AttachInstanceToGameObject(_laserLoop, transform, _rb); _laserLoop.start(); }
+    public void StartLaserLoop() { StopLaserLoop(); _laserLoop = RuntimeManager.CreateInstance(_combat.LaserShotLoop); RuntimeManager.AttachInstanceToGameObject(_laserLoop, gameObject, _rb); _laserLoop.start(); }
     public void UpdateLaserOverheat(float value) { if (_laserLoop.isValid()) _laserLoop.setParameterByID(_paramOverheatId, Mathf.Clamp01(value)); }
     public void StopLaserLoop() { if (_laserLoop.isValid()) { _laserLoop.stop(FMOD.Studio.STOP_MODE.ALLOWFADEOUT); _laserLoop.release(); } }
 

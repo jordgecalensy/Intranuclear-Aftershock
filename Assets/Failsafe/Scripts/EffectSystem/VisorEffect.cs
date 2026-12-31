@@ -45,8 +45,8 @@ namespace Failsafe.Scripts.EffectSystem
         public override void ApplyEffect()
         {
 
-            _xrayObjects = Object.FindObjectsOfType<ObjectXRay>();
-            _simpleXrayObjects = Object.FindObjectsOfType<SimpleXRay>();
+            _xrayObjects = Object.FindObjectsByType<ObjectXRay>(UnityEngine.FindObjectsSortMode.InstanceID);
+            _simpleXrayObjects = Object.FindObjectsByType<SimpleXRay>(UnityEngine.FindObjectsSortMode.InstanceID);
             EffectLog.Info(EffectLog.Feedback, $"VisorEffect: найдено {_xrayObjects.Length} ObjectXRay + {_simpleXrayObjects.Length} SimpleXRay объектов.");
 
             var prefab = Resources.Load<GameObject>("ScannerVisorVFX");
